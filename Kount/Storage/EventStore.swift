@@ -14,11 +14,12 @@ struct EventStore {
     }
 
     @discardableResult
-    func createEvent(name: String, subtitle: String?, iconName: String, colorHex: String) -> TrackedEvent {
+    func createEvent(name: String, subtitle: String?, details: String? = nil, iconName: String, colorHex: String) -> TrackedEvent {
         let maxOrder = fetchAllEvents().map(\.sortOrder).max() ?? -1
         let event = TrackedEvent(
             name: name,
             subtitle: subtitle,
+            details: details,
             iconName: iconName,
             colorHex: colorHex,
             sortOrder: maxOrder + 1
@@ -28,9 +29,10 @@ struct EventStore {
         return event
     }
 
-    func updateEvent(_ event: TrackedEvent, name: String, subtitle: String?, iconName: String, colorHex: String) {
+    func updateEvent(_ event: TrackedEvent, name: String, subtitle: String?, details: String? = nil, iconName: String, colorHex: String) {
         event.name = name
         event.subtitle = subtitle
+        event.details = details
         event.iconName = iconName
         event.colorHex = colorHex
         save(context: "updateEvent")

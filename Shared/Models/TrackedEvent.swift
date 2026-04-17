@@ -6,6 +6,7 @@ import SwiftUI
 final class TrackedEvent {
     var name: String = ""
     var subtitle: String?
+    var details: String?
     var iconName: String = "circle.fill"
     var colorHex: String = "#34C759"
     var createdAt: Date = Date()
@@ -21,6 +22,7 @@ final class TrackedEvent {
         id: UUID = UUID(),
         name: String,
         subtitle: String? = nil,
+        details: String? = nil,
         iconName: String = "circle.fill",
         colorHex: String = "#34C759",
         createdAt: Date = Date(),
@@ -30,6 +32,7 @@ final class TrackedEvent {
         self.id = id
         self.name = name
         self.subtitle = subtitle
+        self.details = details
         self.iconName = iconName
         self.colorHex = colorHex
         self.createdAt = createdAt

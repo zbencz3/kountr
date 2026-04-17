@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		024A6418D27A6CDFE7CA943E /* EventListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BC7F5CB2BE8786AB425B144 /* EventListView.swift */; };
+		15ED48EB6EDE95B73C77B9AD /* ContributionGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3AAB7BCE4D79A1113E23C70 /* ContributionGrid.swift */; };
 		1B5847E303D5D80B29102883 /* Date+Kount.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48CF032F01762D95BDBC4ECB /* Date+Kount.swift */; };
 		20171DA24A004ECD959D5B13 /* Color+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854E4401E09807F5059D1340 /* Color+Hex.swift */; };
 		239BD73134BA75136E7EF18D /* EventListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239C2B54A2B77BE6B53D2EAD /* EventListViewModel.swift */; };
@@ -127,6 +128,7 @@
 		942A7A712895B0DAD7F6907A /* EventDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDetailViewModel.swift; sourceTree = "<group>"; };
 		9845FA9DF56EE5C843E69008 /* ProBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProBadge.swift; sourceTree = "<group>"; };
 		9B0822E35F3B0D9ACD1F76EF /* Occurrence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Occurrence.swift; sourceTree = "<group>"; };
+		A3AAB7BCE4D79A1113E23C70 /* ContributionGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContributionGrid.swift; sourceTree = "<group>"; };
 		AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPickerGrid.swift; sourceTree = "<group>"; };
 		ABCB8970BD8E01F781C58471 /* ChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartView.swift; sourceTree = "<group>"; };
 		B07CE21D319D973A6F284213 /* ActivityShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityShareSheet.swift; sourceTree = "<group>"; };
@@ -270,6 +272,7 @@
 				B07CE21D319D973A6F284213 /* ActivityShareSheet.swift */,
 				ABCB8970BD8E01F781C58471 /* ChartView.swift */,
 				AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */,
+				A3AAB7BCE4D79A1113E23C70 /* ContributionGrid.swift */,
 				50049040EF86795878E3F332 /* CounterButton.swift */,
 				02007F0FBBBD3C8DDE7DE873 /* EmptyStateView.swift */,
 				F78C7910AA8925342211BFEB /* EventRow.swift */,
@@ -507,6 +510,7 @@
 				5AAE84158BE0AB158502EF84 /* Color+Hex.swift in Sources */,
 				4ECF623AC5EB900B0BFA3DA4 /* ColorPickerGrid.swift in Sources */,
 				9865097FEFA9BC768F5A2296 /* Constants.swift in Sources */,
+				15ED48EB6EDE95B73C77B9AD /* ContributionGrid.swift in Sources */,
 				F50ABAD73ECCF1DD2D7CD5CC /* CounterButton.swift in Sources */,
 				1B5847E303D5D80B29102883 /* Date+Kount.swift in Sources */,
 				B8B192411A8DC31FFAF1B64B /* EmptyStateView.swift in Sources */,
@@ -715,7 +719,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 26041711;
+				CURRENT_PROJECT_VERSION = 26041712;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -773,7 +777,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 26041711;
+				CURRENT_PROJECT_VERSION = 26041712;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

@@ -10,8 +10,10 @@ struct AddEditEventView: View {
 
     @State private var name: String
     @State private var subtitle: String
+    @State private var details: String
     @State private var selectedIcon: String
     @State private var selectedColorHex: String
+    @State private var showPaywall = false
 
     private var isEditing: Bool { event != nil }
     private var isValid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -25,6 +27,7 @@ struct AddEditEventView: View {
         self.isPro = isPro
         _name = State(initialValue: event?.name ?? "")
         _subtitle = State(initialValue: event?.subtitle ?? "")
+        _details = State(initialValue: event?.details ?? "")
         _selectedIcon = State(initialValue: event?.iconName ?? "star.fill")
         _selectedColorHex = State(initialValue: event?.colorHex ?? Constants.freeEventColors.randomElement()!)
     }
@@ -38,6 +41,7 @@ struct AddEditEventView: View {
                     VStack(spacing: 24) {
                         previewCard
                         nameSection
+                        detailsSection
                         iconSection
                         colorSection
                     }
@@ -48,10 +52,12 @@ struct AddEditEventView: View {
                 if let event {
                     name = event.name
                     subtitle = event.subtitle ?? ""
+                    details = event.details ?? ""
                     selectedIcon = event.iconName
                     selectedColorHex = event.colorHex
                 }
             }
+            .sheet(isPresented: $showPaywall) { ProPaywallView() }
             .navigationTitle(isEditing ? "Edit Event" : "New Event")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
@@ -142,6 +148,49 @@ struct AddEditEventView: View {
         }
     }
 
+    // MARK: - Details
+
+    private var detailsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("DETAILS")
+                    .font(KountFonts.metadata)
+                    .foregroundStyle(KountColors.textSecondary)
+                if !isPro { ProBadge() }
+                Spacer()
+            }
+
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $details)
+                    .font(KountFonts.body)
+                    .foregroundStyle(KountColors.textPrimary)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .frame(minHeight: 100)
+                    .background(KountColors.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(KountColors.cardBorder, lineWidth: 0.5)
+                    )
+                    .disabled(!isPro)
+
+                if details.isEmpty {
+                    Text(isPro ? "Notes, context, description — shown in the event's detail screen." : "Unlock with Pro to add rich notes to your events.")
+                        .font(KountFonts.body)
+                        .foregroundStyle(KountColors.textTertiary)
+                        .padding(12)
+                        .allowsHitTesting(false)
+                }
+
+                if !isPro {
+                    Color.black.opacity(0.0001)
+                        .onTapGesture { showPaywall = true }
+                }
+            }
+        }
+    }
+
     // MARK: - Icon
 
     private var iconSection: some View {
@@ -190,12 +239,15 @@ struct AddEditEventView: View {
         let store = EventStore(modelContext: modelContext)
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let trimmedSubtitle = subtitle.trimmingCharacters(in: .whitespaces)
+        let trimmedDetails = details.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detailsValue: String? = isPro && !trimmedDetails.isEmpty ? trimmedDetails : (isPro ? nil : event?.details)
 
         if let event {
             store.updateEvent(
                 event,
                 name: trimmedName,
                 subtitle: trimmedSubtitle.isEmpty ? nil : trimmedSubtitle,
+                details: detailsValue,
                 iconName: selectedIcon,
                 colorHex: selectedColorHex
             )
@@ -203,6 +255,7 @@ struct AddEditEventView: View {
             store.createEvent(
                 name: trimmedName,
                 subtitle: trimmedSubtitle.isEmpty ? nil : trimmedSubtitle,
+                details: detailsValue,
                 iconName: selectedIcon,
                 colorHex: selectedColorHex
             )

@@ -19,8 +19,12 @@ struct EventDetailView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         headerSection
+                        if let notes = viewModel.event.details, !notes.isEmpty {
+                            detailsSection(text: notes)
+                        }
                         if purchaseManager.isPro {
                             chartSection
+                            contributionGridSection
                             statsSection
                         } else {
                             lockedSection
@@ -82,6 +86,48 @@ struct EventDetailView: View {
             Text("\(viewModel.totalCount)")
                 .font(KountFonts.countLarge)
                 .foregroundStyle(KountColors.accentGreen)
+        }
+        .padding(16)
+        .background(KountColors.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(KountColors.cardBorder, lineWidth: 0.5)
+        )
+    }
+
+    // MARK: - Details
+
+    private func detailsSection(text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("DETAILS")
+                .font(KountFonts.metadata)
+                .foregroundStyle(KountColors.textSecondary)
+            Text(text)
+                .font(KountFonts.body)
+                .foregroundStyle(KountColors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(KountColors.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(KountColors.cardBorder, lineWidth: 0.5)
+        )
+    }
+
+    private var contributionGridSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Past Year")
+                .font(KountFonts.title)
+                .foregroundStyle(KountColors.textPrimary)
+
+            ContributionGrid(
+                dailyCounts: viewModel.dailyOccurrenceCounts(),
+                accentColor: viewModel.event.color
+            )
         }
         .padding(16)
         .background(KountColors.cardBackground)

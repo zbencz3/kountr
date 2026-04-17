@@ -90,6 +90,16 @@ final class EventDetailViewModel {
         }
     }
 
+    func dailyOccurrenceCounts() -> [Date: Int] {
+        let calendar = Calendar.current
+        var buckets: [Date: Int] = [:]
+        for occ in event.occurrenceList {
+            let day = calendar.startOfDay(for: occ.timestamp)
+            buckets[day, default: 0] += 1
+        }
+        return buckets
+    }
+
     func cumulativeChartData() -> [CumulativeDataPoint] {
         let sorted = event.occurrenceList.sorted { $0.timestamp < $1.timestamp }
         return sorted.enumerated().map { (index, occ) in

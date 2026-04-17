@@ -132,6 +132,27 @@ struct EventStoreTests {
         #expect(event.colorHex == "#FF9500")
     }
 
+    @Test("Create event with details persists")
+    func createWithDetails() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Journal", subtitle: nil, details: "Daily entries", iconName: "book.fill", colorHex: "#34C759")
+        #expect(event.details == "Daily entries")
+        let fetched = store.fetchAllEvents().first
+        #expect(fetched?.details == "Daily entries")
+    }
+
+    @Test("Update details transitions persist")
+    func updateDetailsTransitions() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: nil, details: nil, iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: nil, details: "First note", iconName: "star.fill", colorHex: "#FFCC00")
+        #expect(event.details == "First note")
+        store.updateEvent(event, name: "Test", subtitle: nil, details: "Revised note", iconName: "star.fill", colorHex: "#FFCC00")
+        #expect(event.details == "Revised note")
+        store.updateEvent(event, name: "Test", subtitle: nil, details: nil, iconName: "star.fill", colorHex: "#FFCC00")
+        #expect(event.details == nil)
+    }
+
     @Test("Reorder events updates sortOrder")
     func reorderEvents() throws {
         let store = try makeStore()
@@ -151,6 +172,45 @@ struct EventStoreTests {
         let fetched = store.fetchAllEvents()
         #expect(fetched[0].name == "B")
         #expect(fetched[1].name == "A")
+    }
+}
+
+@MainActor
+@Suite("Daily Occurrence Counts")
+struct DailyOccurrenceCountsTests {
+    private func makeContext() throws -> ModelContext {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: TrackedEvent.self, Occurrence.self, configurations: config)
+        return ModelContext(container)
+    }
+
+    @Test("Groups occurrences by startOfDay regardless of time")
+    func groupingByDay() throws {
+        let context = try makeContext()
+        let event = TrackedEvent(name: "Test")
+        context.insert(event)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let laterToday = calendar.date(byAdding: .hour, value: 6, to: today) ?? today
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+
+        event.appendOccurrence(Occurrence(timestamp: today, event: event))
+        event.appendOccurrence(Occurrence(timestamp: laterToday, event: event))
+        event.appendOccurrence(Occurrence(timestamp: yesterday, event: event))
+
+        let vm = EventDetailViewModel(event: event, modelContext: context)
+        let counts = vm.dailyOccurrenceCounts()
+        #expect(counts[today] == 2)
+        #expect(counts[calendar.startOfDay(for: yesterday)] == 1)
+    }
+
+    @Test("No occurrences returns empty map")
+    func empty() throws {
+        let context = try makeContext()
+        let event = TrackedEvent(name: "Empty")
+        context.insert(event)
+        let vm = EventDetailViewModel(event: event, modelContext: context)
+        #expect(vm.dailyOccurrenceCounts().isEmpty)
     }
 }
 
