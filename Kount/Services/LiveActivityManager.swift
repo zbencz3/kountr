@@ -7,15 +7,19 @@ final class LiveActivityManager {
     static let shared = LiveActivityManager()
 
     var lastError: String?
+    private(set) var pinnedEventID: UUID?
 
-    private init() {}
+    private init() {
+        self.pinnedEventID = PinnedEventStore.load()
+    }
 
     var isEnabled: Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
-    var pinnedEventID: UUID? {
-        PinnedEventStore.load()
+    private func setPinned(_ id: UUID?) {
+        pinnedEventID = id
+        PinnedEventStore.save(id)
     }
 
     func pin(event: TrackedEvent) async {
@@ -43,17 +47,17 @@ final class LiveActivityManager {
                 content: .init(state: state, staleDate: nil),
                 pushType: nil
             )
-            PinnedEventStore.save(event.id)
+            setPinned(event.id)
             lastError = nil
         } catch {
-            PinnedEventStore.save(nil)
+            setPinned(nil)
             lastError = "Failed to start Live Activity: \(error.localizedDescription)"
         }
     }
 
     func unpin() async {
         await endAllActivities()
-        PinnedEventStore.save(nil)
+        setPinned(nil)
         lastError = nil
     }
 
