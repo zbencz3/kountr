@@ -248,47 +248,58 @@ struct EventDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 24)
             } else {
-                VStack(spacing: 0) {
-                    ForEach(viewModel.sortedOccurrences, id: \.id) { occurrence in
-                        HStack {
-                            Image(systemName: "circle.fill")
-                                .font(.system(size: 6))
-                                .foregroundStyle(viewModel.event.color)
+                historyList
+            }
+        }
+    }
 
-                            Text(occurrence.timestamp.shortDateString)
-                                .font(KountFonts.body)
-                                .foregroundStyle(KountColors.textPrimary)
-
-                            Spacer()
-
-                            Text(occurrence.timestamp.relativeString)
-                                .font(KountFonts.caption)
-                                .foregroundStyle(KountColors.textSecondary)
-                        }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 16)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                viewModel.deleteOccurrence(occurrence)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-
-                        if occurrence.id != viewModel.sortedOccurrences.last?.id {
-                            Divider()
-                                .background(KountColors.cardBorder)
-                                .padding(.leading, 28)
+    private var historyList: some View {
+        List {
+            ForEach(viewModel.sortedOccurrences, id: \.id) { occurrence in
+                historyRow(occurrence: occurrence)
+                    .listRowBackground(KountColors.cardBackground)
+                    .listRowSeparatorTint(KountColors.cardBorder)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) {
+                            viewModel.deleteOccurrence(occurrence)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
                         }
                     }
-                }
-                .background(KountColors.cardBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(KountColors.cardBorder, lineWidth: 0.5)
-                )
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            viewModel.deleteOccurrence(occurrence)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
             }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollDisabled(true)
+        .frame(height: CGFloat(viewModel.sortedOccurrences.count) * 44)
+        .background(KountColors.cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(KountColors.cardBorder, lineWidth: 0.5)
+        )
+    }
+
+    private func historyRow(occurrence: Occurrence) -> some View {
+        HStack {
+            Image(systemName: "circle.fill")
+                .font(.system(size: 6))
+                .foregroundStyle(viewModel.event.color)
+            Text(occurrence.timestamp.shortDateString)
+                .font(KountFonts.body)
+                .foregroundStyle(KountColors.textPrimary)
+            Spacer()
+            Text(occurrence.timestamp.relativeString)
+                .font(KountFonts.caption)
+                .foregroundStyle(KountColors.textSecondary)
         }
     }
 }
