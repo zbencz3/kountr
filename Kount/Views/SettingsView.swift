@@ -40,7 +40,7 @@ struct SettingsView: View {
             }
             .sheet(isPresented: $showExportSheet) {
                 if let url = exportURL {
-                    ShareLink(item: url)
+                    ActivityShareSheet(items: [url])
                 }
             }
             .fileImporter(
