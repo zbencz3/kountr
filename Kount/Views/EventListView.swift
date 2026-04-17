@@ -68,6 +68,12 @@ struct EventListView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             viewModel?.loadEvents()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange).receive(on: DispatchQueue.main)) { _ in
+            viewModel?.loadEvents()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave).receive(on: DispatchQueue.main)) { _ in
+            viewModel?.loadEvents()
+        }
         .sheet(item: $activeSheet, onDismiss: { viewModel?.loadEvents() }) { sheet in
             switch sheet {
             case .add:
