@@ -13,7 +13,7 @@ final class TrackedEvent {
     var isPinned: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \Occurrence.event)
-    var occurrences: [Occurrence] = []
+    var occurrences: [Occurrence]? = []
 
     var id: UUID = UUID()
 
@@ -35,13 +35,26 @@ final class TrackedEvent {
         self.createdAt = createdAt
         self.sortOrder = sortOrder
         self.isPinned = isPinned
-        self.occurrences = []
     }
 
-    var totalCount: Int { occurrences.count }
+    var occurrenceList: [Occurrence] { occurrences ?? [] }
+
+    var totalCount: Int { occurrenceList.count }
 
     var lastOccurrence: Date? {
-        occurrences.map(\.timestamp).max()
+        occurrenceList.map(\.timestamp).max()
+    }
+
+    func appendOccurrence(_ occurrence: Occurrence) {
+        if occurrences == nil {
+            occurrences = [occurrence]
+        } else {
+            occurrences?.append(occurrence)
+        }
+    }
+
+    func removeOccurrence(id: UUID) {
+        occurrences?.removeAll { $0.id == id }
     }
 
     var color: Color {

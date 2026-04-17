@@ -23,17 +23,17 @@ final class EventDetailViewModel {
     }
 
     var sortedOccurrences: [Occurrence] {
-        event.occurrences.sorted { $0.timestamp > $1.timestamp }
+        event.occurrenceList.sorted { $0.timestamp > $1.timestamp }
     }
 
-    var totalCount: Int { event.occurrences.count }
+    var totalCount: Int { event.occurrenceList.count }
 
     var firstOccurrence: Date? {
-        event.occurrences.map(\.timestamp).min()
+        event.occurrenceList.map(\.timestamp).min()
     }
 
     var lastOccurrence: Date? {
-        event.occurrences.map(\.timestamp).max()
+        event.occurrenceList.map(\.timestamp).max()
     }
 
     var averagePerWeek: Double {
@@ -64,7 +64,7 @@ final class EventDetailViewModel {
 
     func barChartData() -> [ChartDataPoint] {
         let calendar = Calendar.current
-        let occurrences = event.occurrences.sorted { $0.timestamp < $1.timestamp }
+        let occurrences = event.occurrenceList.sorted { $0.timestamp < $1.timestamp }
         guard !occurrences.isEmpty else { return [] }
 
         var buckets: [Date: Int] = [:]
@@ -91,7 +91,7 @@ final class EventDetailViewModel {
     }
 
     func cumulativeChartData() -> [CumulativeDataPoint] {
-        let sorted = event.occurrences.sorted { $0.timestamp < $1.timestamp }
+        let sorted = event.occurrenceList.sorted { $0.timestamp < $1.timestamp }
         return sorted.enumerated().map { (index, occ) in
             CumulativeDataPoint(date: occ.timestamp, count: index + 1)
         }
@@ -115,7 +115,7 @@ final class EventDetailViewModel {
 
     private func computeStreak() -> Int {
         let calendar = Calendar.current
-        let days = Set(event.occurrences.map { calendar.startOfDay(for: $0.timestamp) })
+        let days = Set(event.occurrenceList.map { calendar.startOfDay(for: $0.timestamp) })
             .sorted(by: >)
         guard !days.isEmpty else { return 0 }
 
@@ -138,7 +138,7 @@ final class EventDetailViewModel {
 
     private func computeLongestStreak() -> Int {
         let calendar = Calendar.current
-        let days = Set(event.occurrences.map { calendar.startOfDay(for: $0.timestamp) })
+        let days = Set(event.occurrenceList.map { calendar.startOfDay(for: $0.timestamp) })
             .sorted()
         guard !days.isEmpty else { return 0 }
 

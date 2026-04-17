@@ -26,7 +26,7 @@ enum CSVService {
     static func export(events: [TrackedEvent]) -> Data {
         var rows: [[String]] = [["event_name", "event_subtitle", "event_icon", "event_color", "occurrence_timestamp"]]
         for event in events.sorted(by: { $0.sortOrder < $1.sortOrder }) {
-            let sortedOccurrences = event.occurrences.sorted(by: { $0.timestamp < $1.timestamp })
+            let sortedOccurrences = event.occurrenceList.sorted(by: { $0.timestamp < $1.timestamp })
             if sortedOccurrences.isEmpty {
                 rows.append([event.name, event.subtitle ?? "", event.iconName, event.colorHex, ""])
             } else {

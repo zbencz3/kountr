@@ -9,8 +9,33 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     GENERATE_INFOPLIST_FILE: YES
-    CURRENT_PROJECT_VERSION: 26041706
+    CURRENT_PROJECT_VERSION: 26041707
     MARKETING_VERSION: "1.0"
+
+schemes:
+  Kount:
+    build:
+      targets:
+        Kount: all
+        KountWidget: all
+        KountTests: [test]
+        KountUITests: [test]
+    run:
+      config: Debug
+      executable: Kount
+    test:
+      config: Debug
+      targets:
+        - KountTests
+        - KountUITests
+    archive:
+      config: Release
+  KountWidget:
+    build:
+      targets:
+        KountWidget: all
+    run:
+      config: Debug
 
 targets:
   Kount:

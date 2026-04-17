@@ -18,8 +18,8 @@ struct CSVServiceTests {
         context.insert(event)
         let t1 = Date(timeIntervalSince1970: 1_700_000_000)
         let t2 = Date(timeIntervalSince1970: 1_700_100_000)
-        event.occurrences.append(Occurrence(timestamp: t1, event: event))
-        event.occurrences.append(Occurrence(timestamp: t2, event: event))
+        event.appendOccurrence(Occurrence(timestamp: t1, event: event))
+        event.appendOccurrence(Occurrence(timestamp: t2, event: event))
 
         let data = CSVService.export(events: [event])
         let text = String(decoding: data, as: UTF8.self)
@@ -32,7 +32,7 @@ struct CSVServiceTests {
     @Test("Export quotes fields containing commas")
     func exportQuoting() throws {
         let event = TrackedEvent(name: "Coffee, espresso", iconName: "cup.and.saucer.fill", colorHex: "#FF9500")
-        event.occurrences.append(Occurrence(timestamp: Date(timeIntervalSince1970: 1_700_000_000), event: event))
+        event.appendOccurrence(Occurrence(timestamp: Date(timeIntervalSince1970: 1_700_000_000), event: event))
         let text = String(decoding: CSVService.export(events: [event]), as: UTF8.self)
         #expect(text.contains("\"Coffee, espresso\""))
     }
@@ -71,7 +71,7 @@ struct CSVServiceTests {
     func roundTrip() throws {
         let event = TrackedEvent(name: "Coffee", iconName: "cup.and.saucer.fill", colorHex: "#FF9500")
         let t1 = Date(timeIntervalSince1970: 1_700_000_000)
-        event.occurrences.append(Occurrence(timestamp: t1, event: event))
+        event.appendOccurrence(Occurrence(timestamp: t1, event: event))
 
         let exported = CSVService.export(events: [event])
         let parsed = try CSVService.import(data: exported)

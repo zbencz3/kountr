@@ -69,7 +69,7 @@ struct KountProvider: TimelineProvider {
     private static func widgetEvent(from event: TrackedEvent) -> WidgetEvent {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
-        let timestamps = event.occurrences.map(\.timestamp)
+        let timestamps = event.occurrenceList.map(\.timestamp)
         let todayCount = timestamps.filter { calendar.isDate($0, inSameDayAs: today) }.count
 
         var buckets = Array(repeating: 0, count: 7)

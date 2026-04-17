@@ -92,10 +92,10 @@ final class EventListViewModel {
                 existingByName[item.name] = event
                 created += 1
             }
-            let existingTimestamps = Set(event.occurrences.map(\.timestamp))
+            let existingTimestamps = Set(event.occurrenceList.map(\.timestamp))
             for ts in item.timestamps where !existingTimestamps.contains(ts) {
                 let occurrence = Occurrence(timestamp: ts, event: event)
-                event.occurrences.append(occurrence)
+                event.appendOccurrence(occurrence)
             }
         }
         try modelContext.save()
@@ -120,7 +120,7 @@ final class EventListViewModel {
                 iconName: event.iconName,
                 colorHex: event.colorHex,
                 createdAt: event.createdAt,
-                occurrences: event.occurrences.map(\.timestamp).sorted()
+                occurrences: event.occurrenceList.map(\.timestamp).sorted()
             )
         }
         let encoder = JSONEncoder()

@@ -53,22 +53,20 @@ struct EventStore {
     @discardableResult
     func addOccurrence(to event: TrackedEvent) -> Occurrence {
         let occurrence = Occurrence(event: event)
-        event.occurrences.append(occurrence)
+        event.appendOccurrence(occurrence)
         try? modelContext.save()
         return occurrence
     }
 
     func removeLastOccurrence(from event: TrackedEvent) {
-        guard let last = event.occurrences.sorted(by: { $0.timestamp > $1.timestamp }).first else { return }
-        event.occurrences.removeAll { $0.id == last.id }
+        guard let last = event.occurrenceList.sorted(by: { $0.timestamp > $1.timestamp }).first else { return }
+        event.removeOccurrence(id: last.id)
         modelContext.delete(last)
         try? modelContext.save()
     }
 
     func deleteOccurrence(_ occurrence: Occurrence) {
-        if let event = occurrence.event {
-            event.occurrences.removeAll { $0.id == occurrence.id }
-        }
+        occurrence.event?.removeOccurrence(id: occurrence.id)
         modelContext.delete(occurrence)
         try? modelContext.save()
     }

@@ -60,7 +60,7 @@ struct IncrementEventIntent: AppIntent {
             return .result(dialog: "That event no longer exists.")
         }
         let occurrence = Occurrence(event: event)
-        event.occurrences.append(occurrence)
+        event.appendOccurrence(occurrence)
         try context.save()
         WidgetCenter.shared.reloadAllTimelines()
         await IntentStore.updateLiveActivityIfPinned(for: event)
@@ -93,10 +93,10 @@ struct DecrementEventIntent: AppIntent {
         guard let tracked = try IntentStore.fetchEvent(id: event.id, in: context) else {
             return .result(dialog: "That event no longer exists.")
         }
-        guard let last = tracked.occurrences.sorted(by: { $0.timestamp > $1.timestamp }).first else {
+        guard let last = tracked.occurrenceList.sorted(by: { $0.timestamp > $1.timestamp }).first else {
             return .result(dialog: "\(tracked.name) has no occurrences to remove.")
         }
-        tracked.occurrences.removeAll { $0.id == last.id }
+        tracked.removeOccurrence(id: last.id)
         context.delete(last)
         try context.save()
         WidgetCenter.shared.reloadAllTimelines()
@@ -151,13 +151,13 @@ struct GetStatsIntent: AppIntent {
         }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
-        let todayCount = tracked.occurrences.filter { calendar.isDate($0.timestamp, inSameDayAs: today) }.count
+        let todayCount = tracked.occurrenceList.filter { calendar.isDate($0.timestamp, inSameDayAs: today) }.count
         let streak = currentStreak(for: tracked, calendar: calendar)
         return .result(dialog: "\(tracked.name): \(tracked.totalCount) total, \(todayCount) today, \(streak) day streak.")
     }
 
     private func currentStreak(for event: TrackedEvent, calendar: Calendar) -> Int {
-        let days = Set(event.occurrences.map { calendar.startOfDay(for: $0.timestamp) }).sorted(by: >)
+        let days = Set(event.occurrenceList.map { calendar.startOfDay(for: $0.timestamp) }).sorted(by: >)
         guard !days.isEmpty else { return 0 }
         let today = calendar.startOfDay(for: Date())
         guard days.first == today || days.first == calendar.date(byAdding: .day, value: -1, to: today) else { return 0 }
