@@ -19,6 +19,7 @@
 		4ECF623AC5EB900B0BFA3DA4 /* ColorPickerGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */; };
 		551D390C794A0301665E65EB /* SharedModelContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52BF8DBD72BF8E79D6D3B4D /* SharedModelContainer.swift */; };
 		554B2C155E499FB7ADA2B6C5 /* Occurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0822E35F3B0D9ACD1F76EF /* Occurrence.swift */; };
+		564FDBAEAF8083BF1C19C292 /* CSVServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */; };
 		5AAE84158BE0AB158502EF84 /* Color+Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854E4401E09807F5059D1340 /* Color+Hex.swift */; };
 		5CEB27014F27EC2D790DFAF9 /* EventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E6C1E614408DB611D5BF2B9 /* EventStore.swift */; };
 		5F727154820F51660EA6136B /* KountWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B95638C5848348504D381C90 /* KountWidget.swift */; };
@@ -56,6 +57,7 @@
 		EE860966AFA77F51CAC290B9 /* PinnedEventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A58D5A584641C0B1C46D076 /* PinnedEventStore.swift */; };
 		F1D7552B18CA9515E571C96C /* KountFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 241FEE6BBD0BF4969347F03A /* KountFonts.swift */; };
 		F50ABAD73ECCF1DD2D7CD5CC /* CounterButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50049040EF86795878E3F332 /* CounterButton.swift */; };
+		F5D6B5EC09E0FE0A8A04E570 /* CSVService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EFF70E3C5E807C963045783 /* CSVService.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -110,10 +112,12 @@
 		241FEE6BBD0BF4969347F03A /* KountFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountFonts.swift; sourceTree = "<group>"; };
 		2A58D5A584641C0B1C46D076 /* PinnedEventStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedEventStore.swift; sourceTree = "<group>"; };
 		30B30C6B98D2AF23280340E2 /* KountUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountUITests.swift; sourceTree = "<group>"; };
+		3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVServiceTests.swift; sourceTree = "<group>"; };
 		48CF032F01762D95BDBC4ECB /* Date+Kount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Date+Kount.swift"; sourceTree = "<group>"; };
 		4BC7F5CB2BE8786AB425B144 /* EventListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventListView.swift; sourceTree = "<group>"; };
 		4CE7F0D6A1FD43CB5FB3B9AC /* KountWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KountWidget.entitlements; sourceTree = "<group>"; };
 		4E6C1E614408DB611D5BF2B9 /* EventStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventStore.swift; sourceTree = "<group>"; };
+		4EFF70E3C5E807C963045783 /* CSVService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVService.swift; sourceTree = "<group>"; };
 		4F0B678912ABD8BE5BA1BB8C /* KountWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KountWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		50049040EF86795878E3F332 /* CounterButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CounterButton.swift; sourceTree = "<group>"; };
 		63710A7FA5E5E2CEFB8CA168 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
@@ -167,6 +171,7 @@
 		17250B4D981402900C70FADB /* KountTests */ = {
 			isa = PBXGroup;
 			children = (
+				3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */,
 				C9FF406DCAEAEC45E4F540A3 /* KountTests.swift */,
 				F8EC8B961F86C5360C722F42 /* LiveActivityTests.swift */,
 			);
@@ -205,6 +210,7 @@
 		298A8645E0D9C94C67A87B70 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				4EFF70E3C5E807C963045783 /* CSVService.swift */,
 				CBBA8160D14CAED1B01D7812 /* KountrShortcuts.swift */,
 				E943DCD3F1C883F9564BB01C /* LiveActivityManager.swift */,
 				63710A7FA5E5E2CEFB8CA168 /* PurchaseManager.swift */,
@@ -487,6 +493,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				564FDBAEAF8083BF1C19C292 /* CSVServiceTests.swift in Sources */,
 				A7F8AE8660F1F2D954329BE5 /* KountTests.swift in Sources */,
 				016BD8F28EAEAB58118CC00E /* LiveActivityTests.swift in Sources */,
 			);
@@ -497,6 +504,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				6438A8D04D1E83DD0FB6D6F6 /* AddEditEventView.swift in Sources */,
+				F5D6B5EC09E0FE0A8A04E570 /* CSVService.swift in Sources */,
 				BB0A728CF166D06D82297FBD /* ChartView.swift in Sources */,
 				5AAE84158BE0AB158502EF84 /* Color+Hex.swift in Sources */,
 				4ECF623AC5EB900B0BFA3DA4 /* ColorPickerGrid.swift in Sources */,

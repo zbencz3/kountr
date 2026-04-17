@@ -64,6 +64,45 @@ final class EventListViewModel {
         events = reordered
     }
 
+    func exportCSV() -> Data {
+        CSVService.export(events: events)
+    }
+
+    @discardableResult
+    func importCSV(data: Data) throws -> Int {
+        let parsed = try CSVService.import(data: data)
+        var existingByName: [String: TrackedEvent] = Dictionary(uniqueKeysWithValues: events.map { ($0.name, $0) })
+        var created = 0
+
+        for item in parsed {
+            let event: TrackedEvent
+            if let existing = existingByName[item.name] {
+                event = existing
+                if let subtitle = item.subtitle, event.subtitle == nil { event.subtitle = subtitle }
+                if let icon = item.iconName { event.iconName = icon }
+                if let color = item.colorHex { event.colorHex = color }
+            } else {
+                event = store.createEvent(
+                    name: item.name,
+                    subtitle: item.subtitle,
+                    iconName: item.iconName ?? "circle.fill",
+                    colorHex: item.colorHex ?? "#34C759"
+                )
+                existingByName[item.name] = event
+                created += 1
+            }
+            let existingTimestamps = Set(event.occurrences.map(\.timestamp))
+            for ts in item.timestamps where !existingTimestamps.contains(ts) {
+                let occurrence = Occurrence(timestamp: ts, event: event)
+                event.occurrences.append(occurrence)
+            }
+        }
+        try modelContext.save()
+        WidgetCenter.shared.reloadAllTimelines()
+        loadEvents()
+        return created
+    }
+
     func exportJSON() -> Data? {
         struct ExportEvent: Codable {
             let name: String

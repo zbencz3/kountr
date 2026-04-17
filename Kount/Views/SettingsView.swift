@@ -9,6 +9,8 @@ struct SettingsView: View {
     @State private var showExportSheet = false
     @State private var showPaywall = false
     @State private var exportURL: URL?
+    @State private var showImporter = false
+    @State private var importMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -40,6 +42,20 @@ struct SettingsView: View {
                 if let url = exportURL {
                     ShareLink(item: url)
                 }
+            }
+            .fileImporter(
+                isPresented: $showImporter,
+                allowedContentTypes: [.commaSeparatedText, .plainText]
+            ) { result in
+                handleImport(result: result)
+            }
+            .alert("Import", isPresented: Binding(
+                get: { importMessage != nil },
+                set: { if !$0 { importMessage = nil } }
+            )) {
+                Button("OK") { importMessage = nil }
+            } message: {
+                Text(importMessage ?? "")
             }
         }
     }
@@ -102,36 +118,65 @@ struct SettingsView: View {
                 .font(KountFonts.metadata)
                 .foregroundStyle(KountColors.textSecondary)
 
-            Button {
-                if purchaseManager.isPro {
-                    exportData()
-                } else {
-                    showPaywall = true
+            VStack(spacing: 0) {
+                Button {
+                    if purchaseManager.isPro { exportJSON() } else { showPaywall = true }
+                } label: {
+                    exportRow(title: "Export Data (JSON)", requiresPro: true)
                 }
-            } label: {
-                HStack {
-                    Image(systemName: "square.and.arrow.up")
-                        .foregroundStyle(KountColors.accentGreen)
-                    Text("Export Data (JSON)")
-                        .font(KountFonts.body)
-                        .foregroundStyle(KountColors.textPrimary)
-                    Spacer()
-                    if !purchaseManager.isPro {
-                        ProBadge()
-                    }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12))
-                        .foregroundStyle(KountColors.textTertiary)
+                Divider().background(KountColors.cardBorder)
+                Button {
+                    if purchaseManager.isPro { exportCSV() } else { showPaywall = true }
+                } label: {
+                    exportRow(title: "Export Data (CSV)", requiresPro: true)
                 }
-                .padding(16)
-                .background(KountColors.cardBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(KountColors.cardBorder, lineWidth: 0.5)
-                )
+                Divider().background(KountColors.cardBorder)
+                Button {
+                    showImporter = true
+                } label: {
+                    importRow(title: "Import CSV")
+                }
             }
+            .background(KountColors.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(KountColors.cardBorder, lineWidth: 0.5)
+            )
         }
+    }
+
+    private func exportRow(title: String, requiresPro: Bool) -> some View {
+        HStack {
+            Image(systemName: "square.and.arrow.up")
+                .foregroundStyle(KountColors.accentGreen)
+            Text(title)
+                .font(KountFonts.body)
+                .foregroundStyle(KountColors.textPrimary)
+            Spacer()
+            if requiresPro && !purchaseManager.isPro {
+                ProBadge()
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12))
+                .foregroundStyle(KountColors.textTertiary)
+        }
+        .padding(16)
+    }
+
+    private func importRow(title: String) -> some View {
+        HStack {
+            Image(systemName: "square.and.arrow.down")
+                .foregroundStyle(KountColors.accentGreen)
+            Text(title)
+                .font(KountFonts.body)
+                .foregroundStyle(KountColors.textPrimary)
+            Spacer()
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12))
+                .foregroundStyle(KountColors.textTertiary)
+        }
+        .padding(16)
     }
 
     // MARK: - About
@@ -182,11 +227,37 @@ struct SettingsView: View {
         Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
     }
 
-    private func exportData() {
+    private func exportJSON() {
         guard let data = viewModel?.exportJSON() else { return }
-        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("kountr-export.json")
+        writeExport(data: data, filename: "kountr-export.json")
+    }
+
+    private func exportCSV() {
+        guard let data = viewModel?.exportCSV() else { return }
+        writeExport(data: data, filename: "kountr-export.csv")
+    }
+
+    private func writeExport(data: Data, filename: String) {
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
         try? data.write(to: tempURL)
         exportURL = tempURL
         showExportSheet = true
+    }
+
+    private func handleImport(result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                let created = try viewModel?.importCSV(data: data) ?? 0
+                importMessage = created == 0 ? "Updated existing events." : "Imported \(created) new event\(created == 1 ? "" : "s")."
+            } catch {
+                importMessage = "Import failed: \(error.localizedDescription)"
+            }
+        case .failure(let error):
+            importMessage = "Import failed: \(error.localizedDescription)"
+        }
     }
 }
