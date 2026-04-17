@@ -10,6 +10,8 @@ final class EventListViewModel {
     private var store: EventStore
 
     var events: [TrackedEvent] = []
+    private(set) var occurrenceCounts: [UUID: Int] = [:]
+    private(set) var lastOccurrenceByEvent: [UUID: Date] = [:]
 
     init(modelContext: ModelContext) {
         self.modelContext = modelContext
@@ -19,6 +21,37 @@ final class EventListViewModel {
 
     func loadEvents() {
         events = store.fetchAllEvents()
+        recomputeCounts()
+    }
+
+    private func recomputeCounts() {
+        let descriptor = FetchDescriptor<Occurrence>()
+        guard let all = try? modelContext.fetch(descriptor) else {
+            occurrenceCounts = [:]
+            lastOccurrenceByEvent = [:]
+            return
+        }
+        var counts: [UUID: Int] = [:]
+        var lasts: [UUID: Date] = [:]
+        for occ in all {
+            guard let id = occ.event?.id else { continue }
+            counts[id, default: 0] += 1
+            if let current = lasts[id] {
+                if occ.timestamp > current { lasts[id] = occ.timestamp }
+            } else {
+                lasts[id] = occ.timestamp
+            }
+        }
+        occurrenceCounts = counts
+        lastOccurrenceByEvent = lasts
+    }
+
+    func totalCount(for event: TrackedEvent) -> Int {
+        occurrenceCounts[event.id] ?? event.totalCount
+    }
+
+    func lastOccurrence(for event: TrackedEvent) -> Date? {
+        lastOccurrenceByEvent[event.id] ?? event.lastOccurrence
     }
 
     var pinnedEventID: UUID? { events.first(where: { $0.isPinned })?.id }

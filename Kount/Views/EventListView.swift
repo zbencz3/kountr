@@ -129,6 +129,8 @@ struct EventListView: View {
                 EventRow(
                     event: event,
                     isPinned: vm.pinnedEventID == event.id,
+                    totalCount: vm.totalCount(for: event),
+                    lastOccurrence: vm.lastOccurrence(for: event),
                     onIncrement: { vm.increment(event) },
                     onTap: { activeSheet = .detail(event) }
                 )

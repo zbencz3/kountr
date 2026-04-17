@@ -3,12 +3,23 @@ import SwiftUI
 struct EventRow: View {
     let event: TrackedEvent
     let isPinned: Bool
+    let totalCount: Int
+    let lastOccurrence: Date?
     let onIncrement: () -> Void
     let onTap: () -> Void
 
-    init(event: TrackedEvent, isPinned: Bool = false, onIncrement: @escaping () -> Void, onTap: @escaping () -> Void) {
+    init(
+        event: TrackedEvent,
+        isPinned: Bool = false,
+        totalCount: Int? = nil,
+        lastOccurrence: Date? = nil,
+        onIncrement: @escaping () -> Void,
+        onTap: @escaping () -> Void
+    ) {
         self.event = event
         self.isPinned = isPinned
+        self.totalCount = totalCount ?? event.totalCount
+        self.lastOccurrence = lastOccurrence ?? event.lastOccurrence
         self.onIncrement = onIncrement
         self.onTap = onTap
     }
@@ -40,7 +51,7 @@ struct EventRow: View {
                         .foregroundStyle(KountColors.textSecondary)
                 }
 
-                if let last = event.lastOccurrence {
+                if let last = lastOccurrence {
                     Text(last.relativeString)
                         .font(KountFonts.metadata)
                         .foregroundStyle(KountColors.textTertiary)
@@ -49,7 +60,7 @@ struct EventRow: View {
 
             Spacer()
 
-            Text("\(event.totalCount)")
+            Text("\(totalCount)")
                 .font(KountFonts.countMedium)
                 .foregroundStyle(KountColors.accentGreen)
                 .contentTransition(.numericText())
