@@ -6,13 +6,10 @@ struct KountApp: App {
     @State private var purchaseManager = PurchaseManager()
 
     private let sharedModelContainer: ModelContainer = {
-        if let container = try? SharedModelContainer.create(cloudKit: true) {
-            return container
+        guard let container = try? SharedModelContainer.create() else {
+            fatalError("Failed to create ModelContainer")
         }
-        if let container = try? SharedModelContainer.create(cloudKit: false) {
-            return container
-        }
-        fatalError("Failed to create ModelContainer")
+        return container
     }()
 
     var body: some Scene {
