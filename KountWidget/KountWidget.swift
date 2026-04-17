@@ -10,9 +10,9 @@ struct KountEntry: TimelineEntry {
     let isPro: Bool
 
     static let placeholder = KountEntry(date: .now, events: [
-        WidgetEvent(id: UUID(), name: "Coffee", iconName: "cup.and.saucer.fill", colorHex: "#FF9500", count: 42),
-        WidgetEvent(id: UUID(), name: "Workout", iconName: "figure.run", colorHex: "#34C759", count: 15),
-        WidgetEvent(id: UUID(), name: "Reading", iconName: "book.fill", colorHex: "#007AFF", count: 8),
+        WidgetEvent(id: UUID(), name: "Coffee", iconName: "cup.and.saucer.fill", colorHex: "#FF9500", count: 42, todayCount: 3, last7Days: [2, 4, 1, 5, 3, 2, 3]),
+        WidgetEvent(id: UUID(), name: "Workout", iconName: "figure.run", colorHex: "#34C759", count: 15, todayCount: 1, last7Days: [0, 1, 2, 1, 0, 2, 1]),
+        WidgetEvent(id: UUID(), name: "Reading", iconName: "book.fill", colorHex: "#007AFF", count: 8, todayCount: 0, last7Days: [0, 1, 0, 2, 1, 1, 0]),
     ], isPro: true)
 
     static let empty = KountEntry(date: .now, events: [], isPro: false)
@@ -24,6 +24,8 @@ struct WidgetEvent: Identifiable {
     let iconName: String
     let colorHex: String
     let count: Int
+    let todayCount: Int
+    let last7Days: [Int]
 
     var color: Color { Color(hex: colorHex) ?? .green }
 }
@@ -58,18 +60,36 @@ struct KountProvider: TimelineProvider {
             let descriptor = FetchDescriptor<TrackedEvent>(sortBy: [SortDescriptor(\.sortOrder)])
             let events = try context.fetch(descriptor)
             let isPro = UserDefaults(suiteName: "group.com.isylva.kount")?.bool(forKey: "is_pro_unlocked") ?? false
-            return KountEntry(date: .now, events: events.map {
-                WidgetEvent(
-                    id: $0.id,
-                    name: $0.name,
-                    iconName: $0.iconName,
-                    colorHex: $0.colorHex,
-                    count: $0.totalCount
-                )
-            }, isPro: isPro)
+            return KountEntry(date: .now, events: events.map(Self.widgetEvent(from:)), isPro: isPro)
         } catch {
             return .empty
         }
+    }
+
+    private static func widgetEvent(from event: TrackedEvent) -> WidgetEvent {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let timestamps = event.occurrences.map(\.timestamp)
+        let todayCount = timestamps.filter { calendar.isDate($0, inSameDayAs: today) }.count
+
+        var buckets = Array(repeating: 0, count: 7)
+        for ts in timestamps {
+            let dayStart = calendar.startOfDay(for: ts)
+            guard let diff = calendar.dateComponents([.day], from: dayStart, to: today).day,
+                  (0..<7).contains(diff)
+            else { continue }
+            buckets[6 - diff] += 1
+        }
+
+        return WidgetEvent(
+            id: event.id,
+            name: event.name,
+            iconName: event.iconName,
+            colorHex: event.colorHex,
+            count: event.totalCount,
+            todayCount: todayCount,
+            last7Days: buckets
+        )
     }
 }
 
@@ -176,6 +196,97 @@ struct KountMediumWidgetView: View {
     }
 }
 
+// MARK: - Lock Screen (Accessory) Views
+
+struct KountAccessoryInlineView: View {
+    let entry: KountEntry
+
+    var body: some View {
+        if let event = entry.events.first {
+            Text("\(event.name) · \(event.count)")
+        } else {
+            Text("Kountr")
+        }
+    }
+}
+
+struct KountAccessoryCircularView: View {
+    let entry: KountEntry
+
+    var body: some View {
+        if let event = entry.events.first {
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Image(systemName: event.iconName)
+                        .font(.system(size: 11))
+                    Text("\(event.todayCount)")
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .contentTransition(.numericText())
+                }
+            }
+            .widgetAccentable()
+        } else {
+            Image(systemName: "plus.circle.dashed")
+        }
+    }
+}
+
+struct KountAccessoryRectangularView: View {
+    let entry: KountEntry
+
+    var body: some View {
+        if let event = entry.events.first {
+            HStack(spacing: 6) {
+                Image(systemName: event.iconName)
+                    .font(.system(size: 14))
+                    .widgetAccentable()
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(event.name)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                    Text("\(event.count) total · \(event.todayCount) today")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 0)
+
+                Sparkline(values: event.last7Days)
+                    .frame(width: 36, height: 20)
+                    .widgetAccentable()
+            }
+        } else {
+            Text("Add events in Kountr")
+        }
+    }
+}
+
+struct Sparkline: View {
+    let values: [Int]
+
+    var body: some View {
+        GeometryReader { geo in
+            let maxValue = max(values.max() ?? 1, 1)
+            let step = values.count > 1 ? geo.size.width / CGFloat(values.count - 1) : 0
+            Path { path in
+                for (index, value) in values.enumerated() {
+                    let x = CGFloat(index) * step
+                    let normalized = CGFloat(value) / CGFloat(maxValue)
+                    let y = geo.size.height - (normalized * geo.size.height)
+                    if index == 0 {
+                        path.move(to: CGPoint(x: x, y: y))
+                    } else {
+                        path.addLine(to: CGPoint(x: x, y: y))
+                    }
+                }
+            }
+            .stroke(lineWidth: 1.5)
+        }
+    }
+}
+
 // MARK: - Widget Configurations
 
 struct KountSingleWidget: Widget {
@@ -183,14 +294,40 @@ struct KountSingleWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: KountProvider()) { entry in
+            widgetView(for: entry)
+        }
+        .configurationDisplayName("Single Counter")
+        .description("Track one event at a glance.")
+        .supportedFamilies([.systemSmall, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+    }
+
+    @ViewBuilder
+    private func widgetView(for entry: KountEntry) -> some View {
+        SingleWidgetRoot(entry: entry)
+    }
+}
+
+struct SingleWidgetRoot: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: KountEntry
+
+    var body: some View {
+        switch family {
+        case .accessoryInline:
+            KountAccessoryInlineView(entry: entry)
+                .containerBackground(.clear, for: .widget)
+        case .accessoryCircular:
+            KountAccessoryCircularView(entry: entry)
+                .containerBackground(.clear, for: .widget)
+        case .accessoryRectangular:
+            KountAccessoryRectangularView(entry: entry)
+                .containerBackground(.clear, for: .widget)
+        default:
             KountSmallWidgetView(entry: entry)
                 .containerBackground(for: .widget) {
                     Color(red: 0.05, green: 0.05, blue: 0.05)
                 }
         }
-        .configurationDisplayName("Single Counter")
-        .description("Track one event at a glance.")
-        .supportedFamilies([.systemSmall])
     }
 }
 
