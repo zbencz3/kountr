@@ -82,6 +82,56 @@ struct EventStoreTests {
         #expect(event.colorHex == "#007AFF")
     }
 
+    @Test("Update subtitle from nil to value persists")
+    func updateSubtitleNilToValue() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: nil, iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: "Hello", iconName: "star.fill", colorHex: "#FFCC00")
+        let fetched = store.fetchAllEvents().first
+        #expect(fetched?.subtitle == "Hello")
+    }
+
+    @Test("Update subtitle from value to different value persists")
+    func updateSubtitleValueChange() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: "Old", iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: "New", iconName: "star.fill", colorHex: "#FFCC00")
+        let fetched = store.fetchAllEvents().first
+        #expect(fetched?.subtitle == "New")
+    }
+
+    @Test("Update subtitle from value to nil clears it")
+    func updateSubtitleValueToNil() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: "Initial", iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: nil, iconName: "star.fill", colorHex: "#FFCC00")
+        let fetched = store.fetchAllEvents().first
+        #expect(fetched?.subtitle == nil)
+    }
+
+    @Test("Repeated subtitle edits each persist")
+    func repeatedSubtitleEdits() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: "One", iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: "Two", iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: "Three", iconName: "star.fill", colorHex: "#FFCC00")
+        store.updateEvent(event, name: "Test", subtitle: "Four", iconName: "star.fill", colorHex: "#FFCC00")
+        #expect(event.subtitle == "Four")
+        let fetched = store.fetchAllEvents().first
+        #expect(fetched?.subtitle == "Four")
+    }
+
+    @Test("Updating only subtitle leaves other fields intact")
+    func updateOnlySubtitle() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Coffee", subtitle: nil, iconName: "cup.and.saucer.fill", colorHex: "#FF9500")
+        store.updateEvent(event, name: "Coffee", subtitle: "morning", iconName: "cup.and.saucer.fill", colorHex: "#FF9500")
+        #expect(event.name == "Coffee")
+        #expect(event.subtitle == "morning")
+        #expect(event.iconName == "cup.and.saucer.fill")
+        #expect(event.colorHex == "#FF9500")
+    }
+
     @Test("Reorder events updates sortOrder")
     func reorderEvents() throws {
         let store = try makeStore()

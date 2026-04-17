@@ -24,7 +24,7 @@ struct EventStore {
             sortOrder: maxOrder + 1
         )
         modelContext.insert(event)
-        try? modelContext.save()
+        save(context: "createEvent")
         return event
     }
 
@@ -33,19 +33,27 @@ struct EventStore {
         event.subtitle = subtitle
         event.iconName = iconName
         event.colorHex = colorHex
-        try? modelContext.save()
+        save(context: "updateEvent")
     }
 
     func deleteEvent(_ event: TrackedEvent) {
         modelContext.delete(event)
-        try? modelContext.save()
+        save(context: "deleteEvent")
     }
 
     func reorderEvents(_ events: [TrackedEvent]) {
         for (index, event) in events.enumerated() {
             event.sortOrder = index
         }
-        try? modelContext.save()
+        save(context: "reorderEvents")
+    }
+
+    private func save(context label: String) {
+        do {
+            try modelContext.save()
+        } catch {
+            print("[EventStore] save failed (\(label)): \(error)")
+        }
     }
 
     // MARK: - Occurrences
@@ -54,7 +62,7 @@ struct EventStore {
     func addOccurrence(to event: TrackedEvent) -> Occurrence {
         let occurrence = Occurrence(event: event)
         event.appendOccurrence(occurrence)
-        try? modelContext.save()
+        save(context: #function)
         return occurrence
     }
 
@@ -62,12 +70,12 @@ struct EventStore {
         guard let last = event.occurrenceList.sorted(by: { $0.timestamp > $1.timestamp }).first else { return }
         event.removeOccurrence(id: last.id)
         modelContext.delete(last)
-        try? modelContext.save()
+        save(context: #function)
     }
 
     func deleteOccurrence(_ occurrence: Occurrence) {
         occurrence.event?.removeOccurrence(id: occurrence.id)
         modelContext.delete(occurrence)
-        try? modelContext.save()
+        save(context: #function)
     }
 }

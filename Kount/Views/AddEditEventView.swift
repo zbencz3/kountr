@@ -44,6 +44,14 @@ struct AddEditEventView: View {
                     .padding(16)
                 }
             }
+            .onAppear {
+                if let event {
+                    name = event.name
+                    subtitle = event.subtitle ?? ""
+                    selectedIcon = event.iconName
+                    selectedColorHex = event.colorHex
+                }
+            }
             .navigationTitle(isEditing ? "Edit Event" : "New Event")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
