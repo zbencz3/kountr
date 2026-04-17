@@ -2,8 +2,16 @@ import SwiftUI
 
 struct EventRow: View {
     let event: TrackedEvent
+    let isPinned: Bool
     let onIncrement: () -> Void
     let onTap: () -> Void
+
+    init(event: TrackedEvent, isPinned: Bool = false, onIncrement: @escaping () -> Void, onTap: @escaping () -> Void) {
+        self.event = event
+        self.isPinned = isPinned
+        self.onIncrement = onIncrement
+        self.onTap = onTap
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -15,9 +23,16 @@ struct EventRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.name)
-                    .font(KountFonts.cardTitle)
-                    .foregroundStyle(KountColors.textPrimary)
+                HStack(spacing: 6) {
+                    Text(event.name)
+                        .font(KountFonts.cardTitle)
+                        .foregroundStyle(KountColors.textPrimary)
+                    if isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(KountColors.accentYellow)
+                    }
+                }
 
                 if let subtitle = event.subtitle, !subtitle.isEmpty {
                     Text(subtitle)

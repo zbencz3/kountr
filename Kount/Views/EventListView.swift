@@ -107,11 +107,23 @@ struct EventListView: View {
             ForEach(vm.events, id: \.id) { event in
                 EventRow(
                     event: event,
+                    isPinned: vm.pinnedEventID == event.id,
                     onIncrement: { vm.increment(event) },
                     onTap: { selectedEvent = event }
                 )
                 .listRowBackground(KountColors.cardBackground)
                 .listRowSeparator(.hidden)
+                .contextMenu {
+                    Button {
+                        vm.togglePin(event)
+                    } label: {
+                        if vm.pinnedEventID == event.id {
+                            Label("Unpin from Lock Screen", systemImage: "pin.slash")
+                        } else {
+                            Label("Pin to Lock Screen", systemImage: "pin")
+                        }
+                    }
+                }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(role: .destructive) {
                         eventToDelete = event

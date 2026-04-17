@@ -1,3 +1,4 @@
+import ActivityKit
 import AppIntents
 import SwiftData
 import WidgetKit
@@ -31,6 +32,19 @@ struct IncrementEventIntent: AppIntent {
         try context.save()
 
         WidgetCenter.shared.reloadAllTimelines()
+        await updateLiveActivityIfPinned(for: event)
         return .result()
+    }
+
+    private func updateLiveActivityIfPinned(for event: TrackedEvent) async {
+        guard PinnedEventStore.load() == event.id else { return }
+        let state = KountrActivityAttributes.ContentState(
+            count: event.totalCount,
+            lastIncrementedAt: event.lastOccurrence ?? Date()
+        )
+        for activity in Activity<KountrActivityAttributes>.activities
+        where activity.attributes.eventID == event.id {
+            await activity.update(.init(state: state, staleDate: nil))
+        }
     }
 }

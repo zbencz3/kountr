@@ -34,6 +34,15 @@ struct EventDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        viewModel.togglePin()
+                    } label: {
+                        Image(systemName: viewModel.isPinned ? "pin.fill" : "pin")
+                            .foregroundStyle(viewModel.isPinned ? KountColors.accentYellow : KountColors.textSecondary)
+                    }
+                    .accessibilityLabel(viewModel.isPinned ? "Unpin from Lock Screen" : "Pin to Lock Screen")
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                         .foregroundStyle(KountColors.accentGreen)

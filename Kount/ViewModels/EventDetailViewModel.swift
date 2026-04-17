@@ -101,6 +101,18 @@ final class EventDetailViewModel {
         store.deleteOccurrence(occurrence)
     }
 
+    var isPinned: Bool {
+        LiveActivityManager.shared.pinnedEventID == event.id
+    }
+
+    func togglePin() {
+        if isPinned {
+            LiveActivityManager.shared.unpin()
+        } else {
+            LiveActivityManager.shared.pin(event: event)
+        }
+    }
+
     // MARK: - Streak Calculation
 
     private func computeStreak() -> Int {

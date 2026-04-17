@@ -6,5 +6,6 @@ struct KountWidgetBundle: WidgetBundle {
     var body: some Widget {
         KountSingleWidget()
         KountMultiWidget()
+        KountrLiveActivity()
     }
 }

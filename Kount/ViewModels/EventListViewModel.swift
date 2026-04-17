@@ -21,10 +21,13 @@ final class EventListViewModel {
         events = store.fetchAllEvents()
     }
 
+    var pinnedEventID: UUID? { LiveActivityManager.shared.pinnedEventID }
+
     func increment(_ event: TrackedEvent) {
         store.addOccurrence(to: event)
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         WidgetCenter.shared.reloadAllTimelines()
+        LiveActivityManager.shared.update(for: event)
         loadEvents()
     }
 
@@ -32,12 +35,25 @@ final class EventListViewModel {
         store.removeLastOccurrence(from: event)
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         WidgetCenter.shared.reloadAllTimelines()
+        LiveActivityManager.shared.update(for: event)
         loadEvents()
     }
 
     func deleteEvent(_ event: TrackedEvent) {
+        if pinnedEventID == event.id {
+            LiveActivityManager.shared.unpin()
+        }
         store.deleteEvent(event)
         WidgetCenter.shared.reloadAllTimelines()
+        loadEvents()
+    }
+
+    func togglePin(_ event: TrackedEvent) {
+        if pinnedEventID == event.id {
+            LiveActivityManager.shared.unpin()
+        } else {
+            LiveActivityManager.shared.pin(event: event)
+        }
         loadEvents()
     }
 
