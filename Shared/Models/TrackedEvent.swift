@@ -4,17 +4,18 @@ import SwiftUI
 
 @Model
 final class TrackedEvent {
-    var name: String
+    var name: String = ""
     var subtitle: String?
-    var iconName: String
-    var colorHex: String
-    var createdAt: Date
-    var sortOrder: Int
+    var iconName: String = "circle.fill"
+    var colorHex: String = "#34C759"
+    var createdAt: Date = Date()
+    var sortOrder: Int = 0
+    var isPinned: Bool = false
 
     @Relationship(deleteRule: .cascade, inverse: \Occurrence.event)
-    var occurrences: [Occurrence]
+    var occurrences: [Occurrence] = []
 
-    var id: UUID
+    var id: UUID = UUID()
 
     init(
         id: UUID = UUID(),
@@ -23,7 +24,8 @@ final class TrackedEvent {
         iconName: String = "circle.fill",
         colorHex: String = "#34C759",
         createdAt: Date = Date(),
-        sortOrder: Int = 0
+        sortOrder: Int = 0,
+        isPinned: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -32,6 +34,7 @@ final class TrackedEvent {
         self.colorHex = colorHex
         self.createdAt = createdAt
         self.sortOrder = sortOrder
+        self.isPinned = isPinned
         self.occurrences = []
     }
 

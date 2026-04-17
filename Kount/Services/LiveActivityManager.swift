@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import SwiftData
 
 @MainActor
 @Observable
@@ -7,28 +8,23 @@ final class LiveActivityManager {
     static let shared = LiveActivityManager()
 
     var lastError: String?
-    private(set) var pinnedEventID: UUID?
 
-    private init() {
-        self.pinnedEventID = PinnedEventStore.load()
-    }
+    private init() {}
 
     var isEnabled: Bool {
         ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
-    private func setPinned(_ id: UUID?) {
-        pinnedEventID = id
-        PinnedEventStore.save(id)
-    }
-
-    func pin(event: TrackedEvent) async {
+    func pin(event: TrackedEvent, in context: ModelContext) async {
         guard isEnabled else {
             lastError = "Live Activities are disabled for Kountr. Enable in Settings > Kountr > Live Activities."
             return
         }
 
         await endAllActivities()
+        unsetOtherPins(except: event, in: context)
+        event.isPinned = true
+        try? context.save()
 
         let attributes = KountrActivityAttributes(
             eventID: event.id,
@@ -47,22 +43,23 @@ final class LiveActivityManager {
                 content: .init(state: state, staleDate: nil),
                 pushType: nil
             )
-            setPinned(event.id)
             lastError = nil
         } catch {
-            setPinned(nil)
+            event.isPinned = false
+            try? context.save()
             lastError = "Failed to start Live Activity: \(error.localizedDescription)"
         }
     }
 
-    func unpin() async {
+    func unpin(event: TrackedEvent, in context: ModelContext) async {
         await endAllActivities()
-        setPinned(nil)
+        event.isPinned = false
+        try? context.save()
         lastError = nil
     }
 
     func update(for event: TrackedEvent) {
-        guard pinnedEventID == event.id else { return }
+        guard event.isPinned else { return }
         let state = KountrActivityAttributes.ContentState(
             count: event.totalCount,
             lastIncrementedAt: event.lastOccurrence ?? Date()
@@ -72,6 +69,14 @@ final class LiveActivityManager {
             where activity.attributes.eventID == event.id {
                 await activity.update(.init(state: state, staleDate: nil))
             }
+        }
+    }
+
+    private func unsetOtherPins(except pinned: TrackedEvent, in context: ModelContext) {
+        let descriptor = FetchDescriptor<TrackedEvent>(predicate: #Predicate { $0.isPinned == true })
+        let others = (try? context.fetch(descriptor)) ?? []
+        for e in others where e.id != pinned.id {
+            e.isPinned = false
         }
     }
 

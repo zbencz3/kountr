@@ -101,15 +101,13 @@ final class EventDetailViewModel {
         store.deleteOccurrence(occurrence)
     }
 
-    var isPinned: Bool {
-        LiveActivityManager.shared.pinnedEventID == event.id
-    }
+    var isPinned: Bool { event.isPinned }
 
     func togglePin() async {
-        if isPinned {
-            await LiveActivityManager.shared.unpin()
+        if event.isPinned {
+            await LiveActivityManager.shared.unpin(event: event, in: modelContext)
         } else {
-            await LiveActivityManager.shared.pin(event: event)
+            await LiveActivityManager.shared.pin(event: event, in: modelContext)
         }
     }
 

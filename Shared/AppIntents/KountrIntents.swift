@@ -18,7 +18,7 @@ enum IntentStore {
     }
 
     static func updateLiveActivityIfPinned(for event: TrackedEvent) async {
-        guard PinnedEventStore.load() == event.id else { return }
+        guard event.isPinned else { return }
         let state = KountrActivityAttributes.ContentState(
             count: event.totalCount,
             lastIncrementedAt: event.lastOccurrence ?? Date()
