@@ -2,8 +2,11 @@ import ActivityKit
 import Foundation
 
 @MainActor
+@Observable
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
+
+    var lastError: String?
 
     private init() {}
 
@@ -15,10 +18,13 @@ final class LiveActivityManager {
         PinnedEventStore.load()
     }
 
-    func pin(event: TrackedEvent) {
-        guard isEnabled else { return }
+    func pin(event: TrackedEvent) async {
+        guard isEnabled else {
+            lastError = "Live Activities are disabled for Kountr. Enable in Settings > Kountr > Live Activities."
+            return
+        }
 
-        endAllActivities()
+        await endAllActivities()
 
         let attributes = KountrActivityAttributes(
             eventID: event.id,
@@ -38,14 +44,17 @@ final class LiveActivityManager {
                 pushType: nil
             )
             PinnedEventStore.save(event.id)
+            lastError = nil
         } catch {
             PinnedEventStore.save(nil)
+            lastError = "Failed to start Live Activity: \(error.localizedDescription)"
         }
     }
 
-    func unpin() {
-        endAllActivities()
+    func unpin() async {
+        await endAllActivities()
         PinnedEventStore.save(nil)
+        lastError = nil
     }
 
     func update(for event: TrackedEvent) {
@@ -62,11 +71,9 @@ final class LiveActivityManager {
         }
     }
 
-    private func endAllActivities() {
-        Task {
-            for activity in Activity<KountrActivityAttributes>.activities {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
+    private func endAllActivities() async {
+        for activity in Activity<KountrActivityAttributes>.activities {
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
 }

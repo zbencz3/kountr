@@ -5,12 +5,26 @@ struct EventListView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(PurchaseManager.self) private var purchaseManager
     @State private var viewModel: EventListViewModel?
-    @State private var showAddEvent = false
-    @State private var showSettings = false
-    @State private var showPaywall = false
-    @State private var selectedEvent: TrackedEvent?
-    @State private var editingEvent: TrackedEvent?
+    @State private var activeSheet: ActiveSheet?
     @State private var eventToDelete: TrackedEvent?
+
+    enum ActiveSheet: Identifiable {
+        case add
+        case edit(TrackedEvent)
+        case detail(TrackedEvent)
+        case settings
+        case paywall
+
+        var id: String {
+            switch self {
+            case .add: return "add"
+            case .edit(let e): return "edit-\(e.id)"
+            case .detail(let e): return "detail-\(e.id)"
+            case .settings: return "settings"
+            case .paywall: return "paywall"
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -31,7 +45,7 @@ struct EventListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showSettings = true
+                        activeSheet = .settings
                     } label: {
                         Image(systemName: "gearshape")
                             .foregroundStyle(KountColors.textSecondary)
@@ -54,26 +68,27 @@ struct EventListView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             viewModel?.loadEvents()
         }
-        .sheet(isPresented: $showAddEvent) {
-            viewModel?.loadEvents()
-        } content: {
-            AddEditEventView(modelContext: modelContext, isPro: purchaseManager.isPro)
+        .sheet(item: $activeSheet, onDismiss: { viewModel?.loadEvents() }) { sheet in
+            switch sheet {
+            case .add:
+                AddEditEventView(modelContext: modelContext, isPro: purchaseManager.isPro)
+            case .edit(let event):
+                AddEditEventView(modelContext: modelContext, event: event, isPro: purchaseManager.isPro)
+            case .detail(let event):
+                EventDetailView(event: event, modelContext: modelContext)
+            case .settings:
+                SettingsView(viewModel: viewModel)
+            case .paywall:
+                ProPaywallView()
+            }
         }
-        .sheet(item: $editingEvent, onDismiss: {
-            viewModel?.loadEvents()
-        }) { event in
-            AddEditEventView(modelContext: modelContext, event: event, isPro: purchaseManager.isPro)
-        }
-        .sheet(item: $selectedEvent, onDismiss: {
-            viewModel?.loadEvents()
-        }) { event in
-            EventDetailView(event: event, modelContext: modelContext)
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView(viewModel: viewModel)
-        }
-        .sheet(isPresented: $showPaywall) {
-            ProPaywallView()
+        .alert("Live Activity", isPresented: Binding(
+            get: { LiveActivityManager.shared.lastError != nil },
+            set: { if !$0 { LiveActivityManager.shared.lastError = nil } }
+        )) {
+            Button("OK") {}
+        } message: {
+            Text(LiveActivityManager.shared.lastError ?? "")
         }
         .alert("Delete Event", isPresented: Binding(
             get: { eventToDelete != nil },
@@ -96,9 +111,9 @@ struct EventListView: View {
     private func addEventTapped() {
         let eventCount = viewModel?.events.count ?? 0
         if !purchaseManager.isPro && eventCount >= Constants.freeEventLimit {
-            showPaywall = true
+            activeSheet = .paywall
         } else {
-            showAddEvent = true
+            activeSheet = .add
         }
     }
 
@@ -109,13 +124,13 @@ struct EventListView: View {
                     event: event,
                     isPinned: vm.pinnedEventID == event.id,
                     onIncrement: { vm.increment(event) },
-                    onTap: { selectedEvent = event }
+                    onTap: { activeSheet = .detail(event) }
                 )
                 .listRowBackground(KountColors.cardBackground)
                 .listRowSeparator(.hidden)
                 .contextMenu {
                     Button {
-                        vm.togglePin(event)
+                        Task { await vm.togglePin(event) }
                     } label: {
                         if vm.pinnedEventID == event.id {
                             Label("Unpin from Lock Screen", systemImage: "pin.slash")
@@ -131,7 +146,7 @@ struct EventListView: View {
                         Label("Delete", systemImage: "trash")
                     }
                     Button {
-                        editingEvent = event
+                        activeSheet = .edit(event)
                     } label: {
                         Label("Edit", systemImage: "pencil")
                     }

@@ -105,11 +105,11 @@ final class EventDetailViewModel {
         LiveActivityManager.shared.pinnedEventID == event.id
     }
 
-    func togglePin() {
+    func togglePin() async {
         if isPinned {
-            LiveActivityManager.shared.unpin()
+            await LiveActivityManager.shared.unpin()
         } else {
-            LiveActivityManager.shared.pin(event: event)
+            await LiveActivityManager.shared.pin(event: event)
         }
     }
 

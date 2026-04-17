@@ -36,7 +36,7 @@ struct EventDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        viewModel.togglePin()
+                        Task { await viewModel.togglePin() }
                     } label: {
                         Image(systemName: viewModel.isPinned ? "pin.fill" : "pin")
                             .foregroundStyle(viewModel.isPinned ? KountColors.accentYellow : KountColors.textSecondary)

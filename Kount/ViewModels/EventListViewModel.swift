@@ -40,19 +40,20 @@ final class EventListViewModel {
     }
 
     func deleteEvent(_ event: TrackedEvent) {
-        if pinnedEventID == event.id {
-            LiveActivityManager.shared.unpin()
-        }
+        let wasPinned = pinnedEventID == event.id
         store.deleteEvent(event)
         WidgetCenter.shared.reloadAllTimelines()
+        if wasPinned {
+            Task { await LiveActivityManager.shared.unpin() }
+        }
         loadEvents()
     }
 
-    func togglePin(_ event: TrackedEvent) {
+    func togglePin(_ event: TrackedEvent) async {
         if pinnedEventID == event.id {
-            LiveActivityManager.shared.unpin()
+            await LiveActivityManager.shared.unpin()
         } else {
-            LiveActivityManager.shared.pin(event: event)
+            await LiveActivityManager.shared.pin(event: event)
         }
         loadEvents()
     }
