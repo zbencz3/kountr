@@ -9,7 +9,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     GENERATE_INFOPLIST_FILE: YES
-    CURRENT_PROJECT_VERSION: 26041708
+    CURRENT_PROJECT_VERSION: 26041709
     MARKETING_VERSION: "1.0"
 
 schemes:
@@ -62,8 +62,8 @@ targets:
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.utilities"
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
-        INFOPLIST_KEY_UIBackgroundModes:
-          - remote-notification
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Kount/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     dependencies:
       - target: KountWidget
