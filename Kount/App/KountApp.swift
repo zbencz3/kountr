@@ -4,6 +4,8 @@ import SwiftData
 @main
 struct KountApp: App {
     @State private var purchaseManager = PurchaseManager()
+    @State private var biometrics = BiometricsManager.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     private let sharedModelContainer: ModelContainer = {
         if let container = try? SharedModelContainer.create(cloudKit: true) {
@@ -17,9 +19,29 @@ struct KountApp: App {
 
     var body: some Scene {
         WindowGroup {
-            EventListView()
-                .environment(purchaseManager)
-                .preferredColorScheme(.dark)
+            ZStack {
+                EventListView()
+                    .environment(purchaseManager)
+                    .environment(biometrics)
+                    .preferredColorScheme(.dark)
+
+                if biometrics.shouldShowLockScreen {
+                    LockScreenView()
+                        .environment(biometrics)
+                        .transition(.opacity)
+                }
+            }
+            .onChange(of: scenePhase) { _, new in
+                switch new {
+                case .background, .inactive:
+                    biometrics.lock()
+                case .active:
+                    if biometrics.shouldShowLockScreen {
+                        Task { await biometrics.authenticate() }
+                    }
+                @unknown default: break
+                }
+            }
         }
         .modelContainer(sharedModelContainer)
     }

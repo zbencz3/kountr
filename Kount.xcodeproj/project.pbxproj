@@ -14,6 +14,7 @@
 		239BD73134BA75136E7EF18D /* EventListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 239C2B54A2B77BE6B53D2EAD /* EventListViewModel.swift */; };
 		2A837F5E85F57E1EE482ED76 /* EventEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B497252CEF604997F5F81829 /* EventEntity.swift */; };
 		304ED78E5442C14A24947A93 /* LiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E943DCD3F1C883F9564BB01C /* LiveActivityManager.swift */; };
+		314FD7EBD7CDA939F0618F66 /* BiometricsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B900038F5CDA376BCBBEC60 /* BiometricsManager.swift */; };
 		37DEB8C4BE8A4B34EC119EE6 /* KountWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F0B678912ABD8BE5BA1BB8C /* KountWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3A9B1DEE3E9DF8FCCF5C6B5E /* KountrLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E18F32E5BE08010832DC086 /* KountrLiveActivity.swift */; };
 		4ECF623AC5EB900B0BFA3DA4 /* ColorPickerGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */; };
@@ -33,9 +34,11 @@
 		8CF2DF325D43AA46DE23B14C /* TrackedEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B099C23F94C52394AB7285 /* TrackedEvent.swift */; };
 		8E9BA0035C92160703CE6C15 /* Occurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0822E35F3B0D9ACD1F76EF /* Occurrence.swift */; };
 		91CB19F4333A24F9FADEFB9A /* KountrIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82AFA90C73A13D6949674D32 /* KountrIntents.swift */; };
+		964D7AD88DBE53A2E944B2CA /* LockScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A2E0CA8135D0666F6925B30 /* LockScreenView.swift */; };
 		9865097FEFA9BC768F5A2296 /* Constants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D0F9FE266C25F12D9663352 /* Constants.swift */; };
 		A09CF821B15B5D35C5F856F4 /* PurchaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63710A7FA5E5E2CEFB8CA168 /* PurchaseManager.swift */; };
 		A1746016152342991C73B49E /* TrackedEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B099C23F94C52394AB7285 /* TrackedEvent.swift */; };
+		A46D3577DC0786CE1C97B217 /* BiometricsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1963220050FC1647EAD28D4 /* BiometricsTests.swift */; };
 		A7F8AE8660F1F2D954329BE5 /* KountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9FF406DCAEAEC45E4F540A3 /* KountTests.swift */; };
 		AC2A955A0FBF7DCAD6B0642F /* KountrShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBBA8160D14CAED1B01D7812 /* KountrShortcuts.swift */; };
 		AD208A97DCEF55EAEC96D519 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13D92E01DD8E10DBDB691996 /* SettingsView.swift */; };
@@ -110,6 +113,7 @@
 		239C2B54A2B77BE6B53D2EAD /* EventListViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventListViewModel.swift; sourceTree = "<group>"; };
 		241FEE6BBD0BF4969347F03A /* KountFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountFonts.swift; sourceTree = "<group>"; };
 		30B30C6B98D2AF23280340E2 /* KountUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountUITests.swift; sourceTree = "<group>"; };
+		3B900038F5CDA376BCBBEC60 /* BiometricsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricsManager.swift; sourceTree = "<group>"; };
 		3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVServiceTests.swift; sourceTree = "<group>"; };
 		48CF032F01762D95BDBC4ECB /* Date+Kount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Date+Kount.swift"; sourceTree = "<group>"; };
 		4BC7F5CB2BE8786AB425B144 /* EventListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventListView.swift; sourceTree = "<group>"; };
@@ -127,11 +131,13 @@
 		93DB17A09FA58F4392A9E5DB /* ProPaywallView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProPaywallView.swift; sourceTree = "<group>"; };
 		942A7A712895B0DAD7F6907A /* EventDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDetailViewModel.swift; sourceTree = "<group>"; };
 		9845FA9DF56EE5C843E69008 /* ProBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProBadge.swift; sourceTree = "<group>"; };
+		9A2E0CA8135D0666F6925B30 /* LockScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenView.swift; sourceTree = "<group>"; };
 		9B0822E35F3B0D9ACD1F76EF /* Occurrence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Occurrence.swift; sourceTree = "<group>"; };
 		A3AAB7BCE4D79A1113E23C70 /* ContributionGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContributionGrid.swift; sourceTree = "<group>"; };
 		AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPickerGrid.swift; sourceTree = "<group>"; };
 		ABCB8970BD8E01F781C58471 /* ChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartView.swift; sourceTree = "<group>"; };
 		B07CE21D319D973A6F284213 /* ActivityShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityShareSheet.swift; sourceTree = "<group>"; };
+		B1963220050FC1647EAD28D4 /* BiometricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricsTests.swift; sourceTree = "<group>"; };
 		B1A5D97D9D24F69FE716DD11 /* KountApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountApp.swift; sourceTree = "<group>"; };
 		B497252CEF604997F5F81829 /* EventEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEntity.swift; sourceTree = "<group>"; };
 		B52BF8DBD72BF8E79D6D3B4D /* SharedModelContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedModelContainer.swift; sourceTree = "<group>"; };
@@ -171,6 +177,7 @@
 		17250B4D981402900C70FADB /* KountTests */ = {
 			isa = PBXGroup;
 			children = (
+				B1963220050FC1647EAD28D4 /* BiometricsTests.swift */,
 				3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */,
 				C9FF406DCAEAEC45E4F540A3 /* KountTests.swift */,
 			);
@@ -210,6 +217,7 @@
 		298A8645E0D9C94C67A87B70 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				3B900038F5CDA376BCBBEC60 /* BiometricsManager.swift */,
 				4EFF70E3C5E807C963045783 /* CSVService.swift */,
 				CBBA8160D14CAED1B01D7812 /* KountrShortcuts.swift */,
 				E943DCD3F1C883F9564BB01C /* LiveActivityManager.swift */,
@@ -224,6 +232,7 @@
 				D79A4446B5CCB9C7F406AF54 /* AddEditEventView.swift */,
 				09215D7173E846AB8A98F37C /* EventDetailView.swift */,
 				4BC7F5CB2BE8786AB425B144 /* EventListView.swift */,
+				9A2E0CA8135D0666F6925B30 /* LockScreenView.swift */,
 				93DB17A09FA58F4392A9E5DB /* ProPaywallView.swift */,
 				13D92E01DD8E10DBDB691996 /* SettingsView.swift */,
 				B73B747927D183A2D0769EBB /* Components */,
@@ -494,6 +503,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A46D3577DC0786CE1C97B217 /* BiometricsTests.swift in Sources */,
 				564FDBAEAF8083BF1C19C292 /* CSVServiceTests.swift in Sources */,
 				A7F8AE8660F1F2D954329BE5 /* KountTests.swift in Sources */,
 			);
@@ -505,6 +515,7 @@
 			files = (
 				EF0068DBE0592AA5C81094FB /* ActivityShareSheet.swift in Sources */,
 				6438A8D04D1E83DD0FB6D6F6 /* AddEditEventView.swift in Sources */,
+				314FD7EBD7CDA939F0618F66 /* BiometricsManager.swift in Sources */,
 				F5D6B5EC09E0FE0A8A04E570 /* CSVService.swift in Sources */,
 				BB0A728CF166D06D82297FBD /* ChartView.swift in Sources */,
 				5AAE84158BE0AB158502EF84 /* Color+Hex.swift in Sources */,
@@ -529,6 +540,7 @@
 				91CB19F4333A24F9FADEFB9A /* KountrIntents.swift in Sources */,
 				AC2A955A0FBF7DCAD6B0642F /* KountrShortcuts.swift in Sources */,
 				304ED78E5442C14A24947A93 /* LiveActivityManager.swift in Sources */,
+				964D7AD88DBE53A2E944B2CA /* LockScreenView.swift in Sources */,
 				8E9BA0035C92160703CE6C15 /* Occurrence.swift in Sources */,
 				B4352D979079955C6C21C674 /* ProBadge.swift in Sources */,
 				700591154A530BF54A4B45A5 /* ProPaywallView.swift in Sources */,
@@ -719,7 +731,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 26041712;
+				CURRENT_PROJECT_VERSION = 26041713;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -777,7 +789,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 26041712;
+				CURRENT_PROJECT_VERSION = 26041713;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;

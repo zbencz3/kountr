@@ -20,6 +20,7 @@ struct SettingsView: View {
                 ScrollView {
                     VStack(spacing: 16) {
                         proSection
+                        privacySection
                         dataSection
                         aboutSection
                     }
@@ -108,6 +109,74 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    // MARK: - Privacy
+
+    private var privacySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("PRIVACY")
+                .font(KountFonts.metadata)
+                .foregroundStyle(KountColors.textSecondary)
+
+            let biometrics = BiometricsManager.shared
+            let iconName = biometrics.biometricType == "Face ID" ? "faceid" : biometrics.biometricType == "Touch ID" ? "touchid" : "lock.fill"
+
+            HStack {
+                Image(systemName: iconName)
+                    .foregroundStyle(KountColors.accentGreen)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("Require \(biometrics.biometricType)")
+                            .font(KountFonts.body)
+                            .foregroundStyle(KountColors.textPrimary)
+                        if !purchaseManager.isPro { ProBadge() }
+                    }
+                    Text(privacyHint(available: biometrics.isBiometricsAvailable))
+                        .font(KountFonts.caption)
+                        .foregroundStyle(KountColors.textSecondary)
+                }
+                Spacer()
+                if purchaseManager.isPro {
+                    Toggle("", isOn: Binding(
+                        get: { biometrics.isEnabled },
+                        set: { newValue in
+                            if newValue {
+                                Task {
+                                    let ok = await biometrics.authenticate(reason: "Enable \(biometrics.biometricType) lock")
+                                    biometrics.isEnabled = ok
+                                }
+                            } else {
+                                biometrics.isEnabled = false
+                            }
+                        }
+                    ))
+                    .tint(KountColors.accentGreen)
+                    .disabled(!biometrics.isBiometricsAvailable)
+                    .labelsHidden()
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12))
+                        .foregroundStyle(KountColors.textTertiary)
+                }
+            }
+            .padding(16)
+            .background(KountColors.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(KountColors.cardBorder, lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if !purchaseManager.isPro { showPaywall = true }
+            }
+        }
+    }
+
+    private func privacyHint(available: Bool) -> String {
+        if !available { return "Not available on this device" }
+        return purchaseManager.isPro ? "Lock the app when backgrounded" : "Unlock with Pro to secure sensitive counters"
     }
 
     // MARK: - Data
