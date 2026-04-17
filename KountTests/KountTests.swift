@@ -1,0 +1,125 @@
+import Testing
+import Foundation
+import SwiftData
+import SwiftUI
+@testable import Kount
+
+@Suite("TrackedEvent")
+struct TrackedEventTests {
+    @Test("New event starts with zero occurrences")
+    func newEventZeroCount() {
+        let event = TrackedEvent(name: "Test")
+        #expect(event.totalCount == 0)
+        #expect(event.lastOccurrence == nil)
+    }
+
+    @Test("Default icon and color are set")
+    func defaultValues() {
+        let event = TrackedEvent(name: "Test")
+        #expect(event.iconName == "circle.fill")
+        #expect(event.colorHex == "#34C759")
+        #expect(event.sortOrder == 0)
+    }
+}
+
+@Suite("EventStore")
+struct EventStoreTests {
+    private func makeStore() throws -> EventStore {
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(
+            for: TrackedEvent.self, Occurrence.self,
+            configurations: config
+        )
+        return EventStore(modelContext: ModelContext(container))
+    }
+
+    @Test("Create and fetch event")
+    func createAndFetch() throws {
+        let store = try makeStore()
+        store.createEvent(name: "Coffee", subtitle: nil, iconName: "cup.and.saucer.fill", colorHex: "#FF9500")
+        let events = store.fetchAllEvents()
+        #expect(events.count == 1)
+        #expect(events[0].name == "Coffee")
+        #expect(events[0].iconName == "cup.and.saucer.fill")
+    }
+
+    @Test("Add occurrence increments count")
+    func addOccurrence() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: nil, iconName: "star.fill", colorHex: "#FFCC00")
+        store.addOccurrence(to: event)
+        store.addOccurrence(to: event)
+        #expect(event.totalCount == 2)
+        #expect(event.lastOccurrence != nil)
+    }
+
+    @Test("Remove last occurrence decrements count")
+    func removeLastOccurrence() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Test", subtitle: nil, iconName: "star.fill", colorHex: "#FFCC00")
+        store.addOccurrence(to: event)
+        store.addOccurrence(to: event)
+        store.removeLastOccurrence(from: event)
+        #expect(event.totalCount == 1)
+    }
+
+    @Test("Delete event removes it from store")
+    func deleteEvent() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Delete Me", subtitle: nil, iconName: "trash", colorHex: "#FF3B30")
+        store.deleteEvent(event)
+        #expect(store.fetchAllEvents().isEmpty)
+    }
+
+    @Test("Update event modifies properties")
+    func updateEvent() throws {
+        let store = try makeStore()
+        let event = store.createEvent(name: "Old Name", subtitle: nil, iconName: "star.fill", colorHex: "#FF3B30")
+        store.updateEvent(event, name: "New Name", subtitle: "New Subtitle", iconName: "heart.fill", colorHex: "#007AFF")
+        #expect(event.name == "New Name")
+        #expect(event.subtitle == "New Subtitle")
+        #expect(event.iconName == "heart.fill")
+        #expect(event.colorHex == "#007AFF")
+    }
+
+    @Test("Reorder events updates sortOrder")
+    func reorderEvents() throws {
+        let store = try makeStore()
+        let a = store.createEvent(name: "A", subtitle: nil, iconName: "a.circle", colorHex: "#007AFF")
+        let b = store.createEvent(name: "B", subtitle: nil, iconName: "b.circle", colorHex: "#FF9500")
+        store.reorderEvents([b, a])
+        #expect(b.sortOrder == 0)
+        #expect(a.sortOrder == 1)
+    }
+
+    @Test("Events are sorted by sortOrder")
+    func fetchOrder() throws {
+        let store = try makeStore()
+        let a = store.createEvent(name: "A", subtitle: nil, iconName: "a.circle", colorHex: "#007AFF")
+        let b = store.createEvent(name: "B", subtitle: nil, iconName: "b.circle", colorHex: "#FF9500")
+        store.reorderEvents([b, a])
+        let fetched = store.fetchAllEvents()
+        #expect(fetched[0].name == "B")
+        #expect(fetched[1].name == "A")
+    }
+}
+
+@Suite("Color+Hex")
+struct ColorHexTests {
+    @Test("Valid hex with hash parses")
+    func validHexWithHash() {
+        #expect(Color(hex: "#FF3B30") != nil)
+    }
+
+    @Test("Valid hex without hash parses")
+    func validHexWithoutHash() {
+        #expect(Color(hex: "FF3B30") != nil)
+    }
+
+    @Test("Invalid hex returns nil")
+    func invalidHex() {
+        #expect(Color(hex: "not a color") == nil)
+        #expect(Color(hex: "#GGG") == nil)
+        #expect(Color(hex: "") == nil)
+    }
+}
