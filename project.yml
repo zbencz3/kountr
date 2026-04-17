@@ -17,25 +17,14 @@ schemes:
     build:
       targets:
         Kount: all
-        KountWidget: all
-        KountTests: [test]
-        KountUITests: [test]
-    run:
-      config: Debug
-      executable: Kount
     test:
       config: Debug
       targets:
         - KountTests
-        - KountUITests
-    archive:
-      config: Release
-  KountWidget:
-    build:
-      targets:
-        KountWidget: all
     run:
       config: Debug
+    archive:
+      config: Release
 
 targets:
   Kount:
@@ -59,6 +48,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         INFOPLIST_KEY_CFBundleDisplayName: Kountr
         PRODUCT_NAME: Kountr
+        PRODUCT_MODULE_NAME: Kount
         INFOPLIST_KEY_LSApplicationCategoryType: "public.app-category.utilities"
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
@@ -113,6 +103,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.isylva.kount.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Kountr.app/Kountr
+        BUNDLE_LOADER: $(TEST_HOST)
 
   KountUITests:
     type: bundle.ui-testing

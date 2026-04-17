@@ -618,7 +618,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kount.app/Kount";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kountr.app/Kountr";
 			};
 			name = Release;
 		};
@@ -670,6 +670,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount;
+				PRODUCT_MODULE_NAME = Kount;
 				PRODUCT_NAME = Kountr;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -831,7 +832,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount.tests;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kount.app/Kount";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Kountr.app/Kountr";
 			};
 			name = Debug;
 		};
@@ -859,6 +860,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount;
+				PRODUCT_MODULE_NAME = Kount;
 				PRODUCT_NAME = Kountr;
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

@@ -20,48 +20,6 @@
                ReferencedContainer = "container:Kount.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "NO"
-            buildForProfiling = "NO"
-            buildForArchiving = "NO"
-            buildForAnalyzing = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "74411DCBD78EAEEF30BEB709"
-               BuildableName = "KountTests.xctest"
-               BlueprintName = "KountTests"
-               ReferencedContainer = "container:Kount.xcodeproj">
-            </BuildableReference>
-         </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "NO"
-            buildForProfiling = "NO"
-            buildForArchiving = "NO"
-            buildForAnalyzing = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A7F7410E3DBD6E5849AF3E23"
-               BuildableName = "KountUITests.xctest"
-               BlueprintName = "KountUITests"
-               ReferencedContainer = "container:Kount.xcodeproj">
-            </BuildableReference>
-         </BuildActionEntry>
-         <BuildActionEntry
-            buildForTesting = "YES"
-            buildForRunning = "YES"
-            buildForProfiling = "YES"
-            buildForArchiving = "YES"
-            buildForAnalyzing = "YES">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "75DD2645265034511FAA0855"
-               BuildableName = "KountWidget.appex"
-               BlueprintName = "KountWidget"
-               ReferencedContainer = "container:Kount.xcodeproj">
-            </BuildableReference>
-         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -87,16 +45,6 @@
                BlueprintIdentifier = "74411DCBD78EAEEF30BEB709"
                BuildableName = "KountTests.xctest"
                BlueprintName = "KountTests"
-               ReferencedContainer = "container:Kount.xcodeproj">
-            </BuildableReference>
-         </TestableReference>
-         <TestableReference
-            skipped = "NO">
-            <BuildableReference
-               BuildableIdentifier = "primary"
-               BlueprintIdentifier = "A7F7410E3DBD6E5849AF3E23"
-               BuildableName = "KountUITests.xctest"
-               BlueprintName = "KountUITests"
                ReferencedContainer = "container:Kount.xcodeproj">
             </BuildableReference>
          </TestableReference>
