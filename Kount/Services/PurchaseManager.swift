@@ -31,16 +31,25 @@ final class PurchaseManager {
     }
 
     func loadProducts() async {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
         do {
             let products = try await Product.products(for: [Self.productID])
             product = products.first
+            if product == nil {
+                errorMessage = "Product \(Self.productID) not found in App Store Connect."
+            }
         } catch {
-            errorMessage = "Failed to load products"
+            errorMessage = "Failed to load product: \(error.localizedDescription)"
         }
     }
 
     func purchase() async {
-        guard let product else { return }
+        guard let product else {
+            errorMessage = "No product loaded. Tap Reload."
+            return
+        }
         isLoading = true
         errorMessage = nil
 
@@ -54,12 +63,12 @@ final class PurchaseManager {
             case .userCancelled:
                 break
             case .pending:
-                break
+                errorMessage = "Purchase is pending approval."
             @unknown default:
                 break
             }
         } catch {
-            errorMessage = "Purchase failed"
+            errorMessage = "Purchase failed: \(error.localizedDescription)"
         }
 
         isLoading = false

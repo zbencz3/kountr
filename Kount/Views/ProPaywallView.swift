@@ -115,29 +115,17 @@ struct ProPaywallView: View {
                 }
                 .padding(.vertical, 16)
             } else {
-                Button {
-                    Task { await purchaseManager.purchase() }
-                } label: {
-                    HStack {
-                        if purchaseManager.isLoading {
-                            ProgressView()
-                                .tint(.black)
-                        } else {
-                            Text("Unlock Kountr Pro")
-                                .font(KountFonts.title)
-                            if let product = purchaseManager.product {
-                                Text("— \(product.displayPrice)")
-                                    .font(KountFonts.title)
-                            }
-                        }
+                unlockButton
+
+                if purchaseManager.product == nil && !purchaseManager.isLoading {
+                    Button {
+                        Task { await purchaseManager.loadProducts() }
+                    } label: {
+                        Label("Reload Product", systemImage: "arrow.clockwise")
+                            .font(KountFonts.label)
+                            .foregroundStyle(KountColors.accentYellow)
                     }
-                    .foregroundStyle(.black)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(KountColors.accentGreen)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
-                .disabled(purchaseManager.isLoading || purchaseManager.product == nil)
 
                 Button {
                     Task { await purchaseManager.restore() }
@@ -151,8 +139,42 @@ struct ProPaywallView: View {
                     Text(error)
                         .font(KountFonts.caption)
                         .foregroundStyle(KountColors.accentRed)
+                        .multilineTextAlignment(.center)
+                }
+
+                if purchaseManager.product == nil && purchaseManager.errorMessage == nil && !purchaseManager.isLoading {
+                    Text("Product not available yet. In App Store Connect, the In-App Purchase must be in “Ready to Submit” state and you need to be signed in with a Sandbox Apple Account (Settings → Developer → Sandbox Apple Account).")
+                        .font(KountFonts.caption)
+                        .foregroundStyle(KountColors.textTertiary)
+                        .multilineTextAlignment(.center)
                 }
             }
         }
+    }
+
+    private var unlockButton: some View {
+        let isDisabled = purchaseManager.isLoading || purchaseManager.product == nil
+        return Button {
+            Task { await purchaseManager.purchase() }
+        } label: {
+            HStack {
+                if purchaseManager.isLoading {
+                    ProgressView().tint(.black)
+                } else {
+                    Text("Unlock Kountr Pro")
+                        .font(KountFonts.title)
+                    if let product = purchaseManager.product {
+                        Text("— \(product.displayPrice)")
+                            .font(KountFonts.title)
+                    }
+                }
+            }
+            .foregroundStyle(.black)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(isDisabled ? KountColors.accentGreen.opacity(0.35) : KountColors.accentGreen)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .disabled(isDisabled)
     }
 }
