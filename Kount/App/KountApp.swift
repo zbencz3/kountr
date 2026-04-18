@@ -6,6 +6,7 @@ struct KountApp: App {
     @State private var purchaseManager = PurchaseManager()
     @State private var biometrics = BiometricsManager.shared
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("has_seen_onboarding") private var hasSeenOnboarding = false
 
     private let sharedModelContainer: ModelContainer = {
         if let container = try? SharedModelContainer.create(cloudKit: true) {
@@ -29,6 +30,11 @@ struct KountApp: App {
                     LockScreenView()
                         .environment(biometrics)
                         .transition(.opacity)
+                } else if !hasSeenOnboarding {
+                    OnboardingView {
+                        withAnimation { hasSeenOnboarding = true }
+                    }
+                    .transition(.opacity)
                 }
             }
             .onChange(of: scenePhase) { _, new in
