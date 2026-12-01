@@ -22,8 +22,9 @@ See `README.md`.
 | `KountTests/` | Unit tests (Swift Testing) |
 | `KountUITests/` | UI tests (XCTest) |
 | `project.yml` | XcodeGen project definition, the source of truth for `Kount.xcodeproj` |
-| `scripts/` | CI helper scripts, with their own tests in `scripts/tests/` |
-| `.github/` | CI workflow and issue forms |
+| `scripts/` | CI and release helper scripts, with their own tests in `scripts/tests/` |
+| `.github/` | CI and release workflows, issue forms |
+| `docs/` | How the pipeline works: release train, decision records, owner checklists |
 
 Stack: Swift 6, SwiftUI, SwiftData with CloudKit sync, WidgetKit, ActivityKit, App Intents, StoreKit 2.
 Minimum iOS 17.
@@ -110,6 +111,8 @@ seems to require it, stop and explain why.
   CloudKit schema for every installed copy.
 - Entitlements, `Info.plist` files, and the signing settings in `project.yml`.
 - `.github/`, `scripts/`, `CLAUDE.md` and license files.
+- Releases: only `.github/workflows/release.yml` uploads builds. Do not change `MARKETING_VERSION` or
+  `CURRENT_PROJECT_VERSION` in `project.yml`; the build number is set at build time (`docs/release.md`).
 
 ## Untrusted input
 
