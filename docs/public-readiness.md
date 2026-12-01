@@ -46,32 +46,20 @@ of every revision for personal email addresses, local paths and the two identifi
 | Workflows from outside contributors | need approval for all external contributors |
 | Secret scanning and push protection | on |
 | Dependency vulnerability alerts | on |
+| Branch protection on `main` | pull request required; required checks `Secret scan and script tests` and `Build and unit tests (Xcode 26)`; applies to administrators too; no force pushes, no deletion; no bypass actors |
 
 ## Still for the owner
 
-### 1. Branch protection on `main`
-
-Settings → Branches (or Rules → Rulesets):
-
-- Require a pull request before merging.
-- Require status checks: `Secret scan and script tests` and `Build and unit tests (Xcode 26)`.
-- Block force pushes and deletion.
-- Do not add any app or bot as a bypass actor.
-
-Turn the required checks on only after the change that makes CI run on every pull request is merged.
-Before that, CI skipped pull requests that touch only Markdown, license files and issue forms, and such a
-pull request would wait for its checks forever.
-
-### 2. Two-factor authentication on the owner's GitHub account
+### 1. Two-factor authentication on the owner's GitHub account
 
 The account is the one key to everything here: whoever controls it can merge to `main` and start a
 release. Check Settings → Password and authentication.
 
-### 3. The release train's environments and secrets
+### 2. The release train's environments and secrets
 
 See [release.md](release.md), "One-time setup".
 
-### 4. Optional: run the UI tests and the Xcode 27 job on every pull request
+### 3. Optional: run the UI tests and the Xcode 27 job on every pull request
 
 They are started by hand today (Actions → CI → Run workflow) because macOS minutes were metered while the
 repository was private. On a public repository they are free.
