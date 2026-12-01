@@ -1,0 +1,12 @@
+[
+  {
+    "date": "2026-12-01",
+    "title": "What's New",
+    "detail": "This screen. Every change that ships is listed here, newest first."
+  },
+  {
+    "date": "2026-12-01",
+    "title": "Built by the release pipeline",
+    "detail": "Builds are now signed and sent to TestFlight by an automated workflow, with nobody opening Xcode."
+  }
+]
