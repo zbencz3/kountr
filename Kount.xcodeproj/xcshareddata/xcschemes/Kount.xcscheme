@@ -50,6 +50,17 @@
                ReferencedContainer = "container:Kount.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A7F7410E3DBD6E5849AF3E23"
+               BuildableName = "KountUITests.xctest"
+               BlueprintName = "KountUITests"
+               ReferencedContainer = "container:Kount.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>
