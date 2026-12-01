@@ -4,6 +4,13 @@ import StoreKit
 import StoreKitTest
 @testable import Kount
 
+/// Buying through `SKTestSession` fails with `notEntitled` on hosted CI runners, which have no
+/// signing identity. CI sets this variable; everywhere else the purchase tests run.
+private enum StoreKitTestSupport {
+    static let canBuy = ProcessInfo.processInfo.environment["KOUNTR_SKIP_STOREKIT_PURCHASES"] == nil
+    static let skipReason: Comment = "SKTestSession purchases need a signed test host; skipped on hosted CI"
+}
+
 /// Runs PurchaseManager against a local StoreKit test session. The product in
 /// `KountrTest.storekit` is test data; the real price lives in App Store Connect.
 @MainActor
@@ -40,7 +47,7 @@ struct PurchaseManagerTests {
         #expect(!manager.isPro)
     }
 
-    @Test("A verified purchase unlocks Pro")
+    @Test("A verified purchase unlocks Pro", .enabled(if: StoreKitTestSupport.canBuy, StoreKitTestSupport.skipReason))
     func purchaseUnlocksPro() async throws {
         let session = try makeSession()
         let manager = PurchaseManager()
@@ -53,7 +60,7 @@ struct PurchaseManagerTests {
         #expect(manager.purchasedProductIDs == [Self.productID])
     }
 
-    @Test("A refund removes Pro")
+    @Test("A refund removes Pro", .enabled(if: StoreKitTestSupport.canBuy, StoreKitTestSupport.skipReason))
     func refundRemovesPro() async throws {
         let session = try makeSession()
         let manager = PurchaseManager()

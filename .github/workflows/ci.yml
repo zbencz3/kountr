@@ -97,6 +97,11 @@ jobs:
           fi
 
       - name: Build and test
+        env:
+          # Passed to the test process as KOUNTR_SKIP_STOREKIT_PURCHASES. Buying through a StoreKit
+          # test session fails with "notEntitled" on a runner with no signing identity, so the
+          # purchase and refund tests run on developer machines only. Product loading still runs here.
+          TEST_RUNNER_KOUNTR_SKIP_STOREKIT_PURCHASES: "1"
         run: |
           set -o pipefail
           xcodebuild test \
@@ -114,8 +119,8 @@ jobs:
           {
             echo "## Unit tests"
             echo '```'
-            grep -E "error:|✘|recorded an issue|recorded a known issue|Test run with|\*\* (TEST|BUILD)" \
-              "$RUNNER_TEMP/xcodebuild.log" | grep -v "CloudKit" | tail -n 60 || echo "No test output found."
+            grep -E "error: [A-Z]|✘|recorded an issue|recorded a known issue|skipped|Test run with|\*\* (TEST|BUILD)" \
+              "$RUNNER_TEMP/xcodebuild.log" | grep -v -E "CloudKit|CoreData" | tail -n 60 || echo "No test output found."
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if ! grep -q "Test run with" "$RUNNER_TEMP/xcodebuild.log"; then
