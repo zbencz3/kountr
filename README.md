@@ -8,8 +8,9 @@ The app is small on purpose. The interesting part is the pipeline around it: wha
 where a person must approve, how each run is verified, and how the whole thing is measured.
 
 > **Status:** under construction. Phase 1 (tests, coverage gate, secret scan, CI, issue forms) is in place.
-> The release train (phase 2) is written and checked locally but has not run on GitHub yet. The agent loop
-> is next. Nothing below marked "planned" exists yet.
+> The release train (phase 2) works: the first build went from `main` to TestFlight's internal testers on
+> 2026-12-01 without anyone touching Xcode. The external-tester step behind Gate B is written but has not
+> run yet. The agent loop is next. Nothing below marked "planned" exists yet.
 
 ## The pipeline
 
@@ -34,8 +35,8 @@ flowchart LR
     classDef planned fill:#161616,stroke:#555,color:#bbb,stroke-dasharray:4 3
     classDef written fill:#0d2b12,stroke:#34C759,color:#eaffea,stroke-dasharray:4 3
     classDef gate fill:#2b2500,stroke:#FFD60A,color:#fff7cc
-    class I,CI built
-    class R,X written
+    class I,CI,R built
+    class X written
     class T,P,M,V,PR,S planned
     class GA,H,GB gate
 ```
@@ -55,7 +56,7 @@ public GitHub API in your browser.
 | 3–6 Plan, implement, verify, PR | A coding agent works on a branch with spend, time and turn limits, then opens a PR with evidence | planned |
 | 7 CI and review | Build, tests, coverage gate and secret scan on every PR; a second model reviews and can only comment | CI built, review planned |
 | Human review | A person merges. The agent cannot | always |
-| 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight. See [the release train](docs/release.md) | written, not run yet |
+| 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight. See [the release train](docs/release.md) | built |
 | Gate B | The owner tries the build, then approves the external step in GitHub | written, not run yet |
 | 9 External testers | The approved build goes to the external TestFlight group | written, not run yet |
 | 10 Tester signals | Crashes and feedback become new issues | planned |

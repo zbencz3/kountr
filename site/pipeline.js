@@ -68,7 +68,7 @@ export const NODES = [
     links: [{ label: "Open pull requests", href: `${REPO}/pulls` }],
   },
   {
-    id: "release", number: "8", title: "Release", kind: "step", build: "written", x: column(4), y: BOTTOM,
+    id: "release", number: "8", title: "Release", kind: "step", build: "built", x: column(4), y: BOTTOM,
     summary: "A separate workflow picks the build number, signs with credentials only it can read, uploads to TestFlight once, tags the commit and sets the tester notes.",
     facts: ["Never sees issue or pull request text while it holds signing secrets.", "A failed step stops the run and opens an issue. Nothing is retried."],
     links: [
