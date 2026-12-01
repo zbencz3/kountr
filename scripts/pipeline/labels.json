@@ -1,0 +1,23 @@
+[
+  {"name": "triaged", "color": "8E8E93", "description": "Automated triage has read this issue"},
+  {"name": "ready-for-gate", "color": "34C759", "description": "Triage found it clear enough; waiting for the owner's decision"},
+  {"name": "needs-info", "color": "FFD60A", "description": "Triage asked for more detail"},
+  {"name": "needs-human", "color": "D73A4A", "description": "Not for the agent: protected area, high risk, or triage failed"},
+  {"name": "agent:go", "color": "0A84FF", "description": "Gate A: the owner approved this issue for the agent"},
+  {"name": "agent:queued", "color": "0A84FF", "description": "Approved and frozen; waiting for the agent"},
+  {"name": "agent:rejected", "color": "8E8E93", "description": "The owner decided the agent will not take this"},
+  {"name": "area:ui", "color": "5E5CE6", "description": "Screens and visual design"},
+  {"name": "area:widget", "color": "5E5CE6", "description": "Widgets and Live Activities"},
+  {"name": "area:data", "color": "5E5CE6", "description": "Models, import and export"},
+  {"name": "area:sync", "color": "5E5CE6", "description": "iCloud sync"},
+  {"name": "area:purchases", "color": "5E5CE6", "description": "Pro and StoreKit"},
+  {"name": "area:settings", "color": "5E5CE6", "description": "Settings screen and preferences"},
+  {"name": "area:pipeline", "color": "5E5CE6", "description": "CI, release and automation"},
+  {"name": "area:other", "color": "5E5CE6", "description": "None of the other areas"},
+  {"name": "size:s", "color": "C7C7CC", "description": "One small change in one place"},
+  {"name": "size:m", "color": "C7C7CC", "description": "A few files"},
+  {"name": "size:l", "color": "C7C7CC", "description": "Larger or unclear"},
+  {"name": "risk:low", "color": "34C759", "description": "Low risk"},
+  {"name": "risk:medium", "color": "FFD60A", "description": "Medium risk"},
+  {"name": "risk:high", "color": "D73A4A", "description": "High risk or protected area"}
+]

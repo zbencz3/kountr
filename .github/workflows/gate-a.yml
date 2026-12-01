@@ -1,0 +1,55 @@
+name: Gate A
+
+# The owner's approval starts work on an issue: adding the label `agent:go` freezes the task.
+# No model runs here and no secret is used. The job records the issue exactly as it stood at
+# approval; every later step reads the task from that record, not from the live issue.
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: gate-a-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  freeze:
+    name: Freeze the approved issue
+    if: github.event.label.name == 'agent:go' && vars.AGENT_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+      SENDER: ${{ github.event.sender.login }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Only the owner can approve
+        id: who
+        run: |
+          if [ "$SENDER" = "$OWNER" ]; then
+            echo "approved=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "approved=false" >> "$GITHUB_OUTPUT"
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:go" > /dev/null 2>&1 || true
+            gh issue comment "$ISSUE" --repo "$REPO" --body "The \`agent:go\` label was removed: only the repository owner can approve an issue for the agent."
+          fi
+
+      - name: Freeze the task
+        if: steps.who.outputs.approved == 'true'
+        run: |
+          set -o pipefail
+          gh api "repos/$REPO/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
+          python3 scripts/pipeline/snapshot.py --issue "$RUNNER_TEMP/issue.json" --approved-by "$SENDER" \
+            --comment-out "$RUNNER_TEMP/snapshot.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$ISSUE" --body-file "$RUNNER_TEMP/snapshot.md" --marker "<!-- kountr:snapshot v1 -->"
+          gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent:queued"
