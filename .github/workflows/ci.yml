@@ -1,0 +1,189 @@
+name: CI
+
+# Build, test, coverage gate and secret scan for every pull request.
+# No secrets are used here, so it is safe for pull requests from forks.
+on:
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE"
+      - "**/LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+  workflow_dispatch:
+    inputs:
+      ui_tests:
+        description: Run the UI tests (slow, non-blocking)
+        type: boolean
+        default: false
+      xcode_27:
+        description: Also build and test on the Xcode 27 image (non-blocking)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  XCODE_APP: /Applications/Xcode_26.6.app
+  SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=26.5
+  XCODEGEN_VERSION: 2.44.1
+  XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  checks:
+    name: Secret scan and script tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/bin" gitleaks
+          rm gitleaks.tar.gz
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Scan the full history for secrets
+        run: gitleaks git --no-banner --redact .
+
+      - name: Every action is pinned to a commit SHA
+        run: python3 scripts/check_action_pins.py .github/workflows
+
+      - name: Script tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
+  test:
+    name: Build and unit tests (Xcode 26)
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          rm xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: The committed Xcode project matches project.yml
+        run: |
+          xcodegen generate
+          if ! git diff --exit-code -- Kount.xcodeproj; then
+            echo "::error::Kount.xcodeproj is out of date. Run 'xcodegen generate' and commit the result."
+            exit 1
+          fi
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Kount.xcodeproj -scheme Kount \
+            -destination "$SIMULATOR" \
+            -only-testing:KountTests \
+            -enableCodeCoverage YES \
+            -resultBundlePath "$RUNNER_TEMP/TestResults.xcresult" \
+            > "$RUNNER_TEMP/xcodebuild.log" 2>&1
+          # Never trust a summary line alone: xcodebuild's own exit status decides.
+
+      - name: Test summary
+        if: always()
+        run: |
+          {
+            echo "## Unit tests"
+            echo '```'
+            grep -E "error:|✘|recorded an issue|recorded a known issue|Test run with|\*\* (TEST|BUILD)" \
+              "$RUNNER_TEMP/xcodebuild.log" | grep -v "CloudKit" | tail -n 60 || echo "No test output found."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if ! grep -q "Test run with" "$RUNNER_TEMP/xcodebuild.log"; then
+            echo "--- last 80 lines of the build log ---"
+            tail -n 80 "$RUNNER_TEMP/xcodebuild.log"
+            echo "--- available simulators ---"
+            xcrun simctl list devices available | grep -i iphone || true
+          fi
+
+      - name: Coverage gate
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          xcrun xccov view --report --json "$RUNNER_TEMP/TestResults.xcresult" > "$RUNNER_TEMP/coverage.json"
+          if [ -n "$BASE_REF" ] && git fetch --quiet --depth=1 origin "$BASE_REF"; then
+            git show FETCH_HEAD:scripts/coverage-floor.json > "$RUNNER_TEMP/base-floor.json" 2>/dev/null \
+              || rm -f "$RUNNER_TEMP/base-floor.json"
+          fi
+          python3 scripts/coverage_gate.py "$RUNNER_TEMP/coverage.json" \
+            --floor scripts/coverage-floor.json \
+            --base-floor "$RUNNER_TEMP/base-floor.json" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the result bundle when something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            ${{ runner.temp }}/TestResults.xcresult
+            ${{ runner.temp }}/xcodebuild.log
+          retention-days: 5
+          if-no-files-found: ignore
+
+  ui-tests:
+    name: UI tests (manual, non-blocking)
+    if: github.event_name == 'workflow_dispatch' && inputs.ui_tests
+    runs-on: macos-26
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
+      - name: Run UI tests
+        run: |
+          xcodebuild test \
+            -project Kount.xcodeproj -scheme Kount \
+            -destination "$SIMULATOR" \
+            -only-testing:KountUITests \
+            -parallel-testing-enabled NO
+
+  xcode-27:
+    name: Build and unit tests (Xcode 27, manual, non-blocking)
+    if: github.event_name == 'workflow_dispatch' && inputs.xcode_27
+    runs-on: xcode-27
+    timeout-minutes: 25
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test with the image's default Xcode and simulator
+        run: |
+          xcodebuild -version
+          xcodebuild test \
+            -project Kount.xcodeproj -scheme Kount \
+            -destination "platform=iOS Simulator,name=iPhone 17" \
+            -only-testing:KountTests

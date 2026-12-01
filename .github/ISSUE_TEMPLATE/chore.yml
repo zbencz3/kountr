@@ -1,0 +1,32 @@
+name: Chore
+description: Maintenance with no change users would notice (tests, cleanup, tooling, docs).
+title: "Chore: "
+labels: ["type:chore"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What needs doing?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it worth doing?
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: How will we know it's done?
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: behaviour
+    attributes:
+      label: Behaviour
+      options:
+        - label: This changes nothing a user would see or notice.
+          required: true
