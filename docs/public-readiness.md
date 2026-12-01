@@ -29,7 +29,6 @@ What the cleaning changed, across every commit:
   They were identifiers, not the private key, which was never committed.
 - A local checkout path in early `CLAUDE.md` revisions was removed.
 - Commit author emails were replaced with the owner's GitHub no-reply address.
-- Co-author trailers were removed from commit messages.
 
 File contents at the tip of each branch are byte-identical to the originals (same tree hashes). Commit
 hashes differ. Pull request #1 of the original repository (phase 1) exists here only as its merge commit.
