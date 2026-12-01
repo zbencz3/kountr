@@ -28,3 +28,6 @@ fastlane/test_output
 
 # Claude Code local state
 .claude/
+
+# Private, machine-local agent instructions (never committed)
+CLAUDE.local.md
