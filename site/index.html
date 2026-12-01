@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="The Kountr agentic release pipeline, live: from a GitHub issue to a reviewed pull request and a TestFlight build.">
+  <title>Kountr pipeline</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <p class="eyebrow">kountr <span>/</span> pipeline</p>
+    <h1>From an issue to a build in testers' hands</h1>
+    <p class="lede">A coding agent does the engineering work inside a safety model. People decide at the gates. This page shows which steps exist today and what each one is doing right now.</p>
+    <p class="meta">
+      <span id="stamp">loading…</span>
+      <button id="refresh" type="button">refresh</button>
+      <a href="https://github.com/zbencz3/kountr">repository</a>
+    </p>
+    <div id="problem" class="problem" hidden>
+      <p>Live status could not be loaded, so the canvas shows only which steps exist. GitHub allows a limited number of anonymous requests per hour; try again later.</p>
+      <p id="problem-detail" class="problem-detail"></p>
+    </div>
+  </header>
+
+  <main>
+    <section class="board" aria-label="Pipeline canvas">
+      <div class="scroller">
+        <svg id="canvas" role="group" aria-label="The pipeline, step by step"></svg>
+      </div>
+      <ul class="legend" aria-label="Legend">
+        <li class="key build-built">built</li>
+        <li class="key build-written">written, not run yet</li>
+        <li class="key build-planned">planned</li>
+        <li class="key kind-gate">a person decides</li>
+        <li class="key state-running">running</li>
+        <li class="key state-waiting">waiting</li>
+        <li class="key state-failed">failed</li>
+      </ul>
+    </section>
+
+    <div class="lower">
+      <section id="details" class="details" aria-live="polite" aria-label="Selected step"></section>
+      <section class="recent" aria-label="Recent workflow runs">
+        <h2>Recent runs</h2>
+        <ul id="runs"><li class="empty">Loading…</li></ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <p>Select a step to see what it does and what it is allowed to hold. Status comes from the public GitHub API in your browser; nothing is stored.</p>
+  </footer>
+  <noscript><p class="noscript">This page draws the pipeline with JavaScript. The same diagram is in the repository's README.</p></noscript>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

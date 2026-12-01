@@ -63,6 +63,9 @@ jobs:
       - name: Script tests
         run: python3 -m unittest discover -s scripts/tests -v
 
+      - name: Pipeline site tests
+        run: node --test site/tests/state.test.mjs
+
   test:
     name: Build and unit tests (Xcode 26)
     runs-on: macos-26

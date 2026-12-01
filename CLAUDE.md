@@ -25,6 +25,7 @@ See `README.md`.
 | `scripts/` | CI and release helper scripts, with their own tests in `scripts/tests/` |
 | `.github/` | CI and release workflows, issue forms |
 | `docs/` | How the pipeline works: release train, decision records, owner checklists |
+| `site/` | The live pipeline canvas published to GitHub Pages; static files, tests in `site/tests/` |
 
 Stack: Swift 6, SwiftUI, SwiftData with CloudKit sync, WidgetKit, ActivityKit, App Intents, StoreKit 2.
 Minimum iOS 17.
@@ -52,6 +53,7 @@ python3 scripts/coverage_gate.py coverage.json --floor scripts/coverage-floor.js
 
 # Script tests
 python3 -m unittest discover -s scripts/tests
+node --test site/tests/state.test.mjs
 ```
 
 Reading test results:
