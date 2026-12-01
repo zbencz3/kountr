@@ -116,10 +116,10 @@ struct EventListView: View {
 
     private func addEventTapped() {
         let eventCount = viewModel?.events.count ?? 0
-        if !purchaseManager.isPro && eventCount >= Constants.freeEventLimit {
-            activeSheet = .paywall
-        } else {
+        if ProGate.canCreateEvent(isPro: purchaseManager.isPro, eventCount: eventCount) {
             activeSheet = .add
+        } else {
+            activeSheet = .paywall
         }
     }
 

@@ -1,0 +1,76 @@
+name: Bug report
+description: Something in Kountr doesn't work as it should.
+title: "Bug: "
+labels: ["type:bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Describe what you saw, not what you think the cause is.
+        Please don't include personal data, and don't attach screenshots that show private information.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact steps, starting from opening the app.
+      placeholder: |
+        1. Open Kountr
+        2. Tap ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Include the exact text of any error message.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version and build
+      description: Settings → About, for example 1.0 (26041801).
+      placeholder: 1.0 (26041801)
+    validations:
+      required: true
+  - type: input
+    id: ios
+    attributes:
+      label: iOS version and device
+      placeholder: iOS 26.5, iPhone 17
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where does it happen?
+      options:
+        - Event list or counting
+        - Event detail, charts or history
+        - Adding or editing an event
+        - Widget or Live Activity
+        - Shortcuts
+        - Import or export
+        - Settings or app lock
+        - Pro purchase
+        - iCloud sync
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+    validations:
+      required: true

@@ -198,7 +198,7 @@ struct DailyOccurrenceCountsTests {
         event.appendOccurrence(Occurrence(timestamp: laterToday, event: event))
         event.appendOccurrence(Occurrence(timestamp: yesterday, event: event))
 
-        let vm = EventDetailViewModel(event: event, modelContext: context)
+        let vm = EventDetailViewModel(event: event, modelContext: context, now: { Date() }, calendar: .current)
         let counts = vm.dailyOccurrenceCounts()
         #expect(counts[today] == 2)
         #expect(counts[calendar.startOfDay(for: yesterday)] == 1)
@@ -209,7 +209,7 @@ struct DailyOccurrenceCountsTests {
         let context = try makeContext()
         let event = TrackedEvent(name: "Empty")
         context.insert(event)
-        let vm = EventDetailViewModel(event: event, modelContext: context)
+        let vm = EventDetailViewModel(event: event, modelContext: context, now: { Date() }, calendar: .current)
         #expect(vm.dailyOccurrenceCounts().isEmpty)
     }
 }

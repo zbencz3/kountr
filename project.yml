@@ -21,6 +21,7 @@ schemes:
       config: Debug
       targets:
         - KountTests
+        - KountUITests
     run:
       config: Debug
     archive:

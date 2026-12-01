@@ -89,7 +89,8 @@ final class PurchaseManager {
         isLoading = false
     }
 
-    private func updatePurchasedProducts() async {
+    /// Re-reads the StoreKit-verified entitlements. Internal so tests can await it.
+    func updatePurchasedProducts() async {
         var purchased: Set<String> = []
         for await result in Transaction.currentEntitlements {
             if let transaction = try? checkVerified(result) {

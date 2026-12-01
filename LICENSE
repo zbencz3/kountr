@@ -1,0 +1,28 @@
+Kountr — Copyright (c) 2026 Zsolt Bencze. All rights reserved.
+
+This license covers everything in this repository EXCEPT the directories
+listed under "MIT-licensed parts" below. That includes, without limitation,
+the app source code (Kount/, KountWidget/, Shared/), the tests (KountTests/,
+KountUITests/), the Xcode project and its definition (Kount.xcodeproj/,
+project.yml), and all images, icons and other assets.
+
+The source is published so that it can be read. You may view it and run it
+locally for personal evaluation. No other rights are granted. In particular,
+you may not copy, modify, merge, publish, distribute, sublicense or sell this
+material or works derived from it, and you may not submit the app, or an app
+derived from it, to any app store.
+
+The names "Kountr" and "iSylva" and the app icon are not licensed for any use.
+
+MIT-licensed parts
+------------------
+The release pipeline is free to reuse. These directories are licensed under
+the MIT License; see the LICENSE file inside each one:
+
+  .github/   workflows and issue forms
+  scripts/   CI helper scripts
+  docs/      pipeline documentation
+
+THIS MATERIAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY ARISING FROM IT OR FROM ITS USE.

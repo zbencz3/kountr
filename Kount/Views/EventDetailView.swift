@@ -8,7 +8,7 @@ struct EventDetailView: View {
     @State private var showPaywall = false
 
     init(event: TrackedEvent, modelContext: ModelContext) {
-        _viewModel = State(initialValue: EventDetailViewModel(event: event, modelContext: modelContext))
+        _viewModel = State(initialValue: EventDetailViewModel(event: event, modelContext: modelContext, now: { Date() }, calendar: .current))
     }
 
     var body: some View {

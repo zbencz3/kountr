@@ -18,18 +18,6 @@ struct KountEntry: TimelineEntry {
     static let empty = KountEntry(date: .now, events: [], isPro: false)
 }
 
-struct WidgetEvent: Identifiable {
-    let id: UUID
-    let name: String
-    let iconName: String
-    let colorHex: String
-    let count: Int
-    let todayCount: Int
-    let last7Days: [Int]
-
-    var color: Color { Color(hex: colorHex) ?? .green }
-}
-
 // MARK: - Provider
 
 struct KountProvider: TimelineProvider {
@@ -60,36 +48,10 @@ struct KountProvider: TimelineProvider {
             let descriptor = FetchDescriptor<TrackedEvent>(sortBy: [SortDescriptor(\.sortOrder)])
             let events = try context.fetch(descriptor)
             let isPro = UserDefaults(suiteName: "group.com.isylva.kount")?.bool(forKey: "is_pro_unlocked") ?? false
-            return KountEntry(date: .now, events: events.map(Self.widgetEvent(from:)), isPro: isPro)
+            return KountEntry(date: .now, events: events.map { WidgetEvent(event: $0, now: .now, calendar: .current) }, isPro: isPro)
         } catch {
             return .empty
         }
-    }
-
-    private static func widgetEvent(from event: TrackedEvent) -> WidgetEvent {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
-        let timestamps = event.occurrenceList.map(\.timestamp)
-        let todayCount = timestamps.filter { calendar.isDate($0, inSameDayAs: today) }.count
-
-        var buckets = Array(repeating: 0, count: 7)
-        for ts in timestamps {
-            let dayStart = calendar.startOfDay(for: ts)
-            guard let diff = calendar.dateComponents([.day], from: dayStart, to: today).day,
-                  (0..<7).contains(diff)
-            else { continue }
-            buckets[6 - diff] += 1
-        }
-
-        return WidgetEvent(
-            id: event.id,
-            name: event.name,
-            iconName: event.iconName,
-            colorHex: event.colorHex,
-            count: event.totalCount,
-            todayCount: todayCount,
-            last7Days: buckets
-        )
     }
 }
 

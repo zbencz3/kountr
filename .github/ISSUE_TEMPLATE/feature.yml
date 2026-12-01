@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest something new, or a change to how something works.
+title: "Feature: "
+labels: ["type:feature"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: What do you want to be able to do, and why?
+      description: One or two sentences from the user's point of view.
+      placeholder: As someone who tracks ..., I want to ..., so that ...
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: How will we know it's done?
+      description: A short list of things that must be true. Each one should be something a person can check in the app.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: What is not part of this?
+      description: Optional. Anything that should be left for later.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of the app?
+      options:
+        - Event list or counting
+        - Event detail, charts or history
+        - Adding or editing an event
+        - Widget or Live Activity
+        - Shortcuts
+        - Import or export
+        - Settings or app lock
+        - Something new
+    validations:
+      required: true

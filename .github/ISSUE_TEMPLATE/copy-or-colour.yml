@@ -1,0 +1,49 @@
+name: Text or colour change
+description: Change the wording or a colour somewhere in the app. No technical knowledge needed.
+title: "Text/colour: "
+labels: ["type:copy"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to change words or colours you see in the app.
+        You don't need to know how the app is built: say where it is, what it shows now, and what it should show.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What do you want to change?
+      options:
+        - Wording
+        - A colour
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Which screen is it on?
+      description: The name at the top of the screen, or how you got there.
+      placeholder: Settings, or "the screen after tapping +"
+    validations:
+      required: true
+  - type: textarea
+    id: current
+    attributes:
+      label: What does it show now?
+      description: Copy the exact words, or describe the colour and what it's on.
+      placeholder: The button says "Reload"
+    validations:
+      required: true
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What should it show instead?
+      description: The exact new words. For a colour, a name or a hex code like #34C759 if you have one.
+      placeholder: The button should say "Try again"
+    validations:
+      required: true
+  - type: textarea
+    id: reason
+    attributes:
+      label: Why?
+      description: Optional, but it helps when choosing between options.
