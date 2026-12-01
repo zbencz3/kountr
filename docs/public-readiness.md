@@ -54,8 +54,16 @@ on GitHub: they stay reachable by their hash, and the repository's activity log 
 link to them. Before going public:
 
 1. Rename this repository (for example to `kountr-archive`) and keep it private.
-2. Create a new empty `kountr` repository and push the rewritten `main` to it.
-3. Do the remaining steps below on the new repository.
+2. Scrub one more line from the history before it is published: early revisions of `CLAUDE.md` contain a
+   local checkout path with a user name in it. Search for it, replace it across history, and confirm the
+   search comes back empty:
+
+   ```bash
+   git grep -I -n "/Users/" $(git rev-list --all) -- CLAUDE.md
+   ```
+
+3. Create a new empty `kountr` repository and push the cleaned `main` to it.
+4. Do the remaining steps below on the new repository.
 
 ### 3. Actions settings (Settings → Actions → General)
 

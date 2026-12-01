@@ -80,7 +80,7 @@ here, including the protected areas an agent may not change.
 Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 - **Build and unit tests** on a pinned Xcode and simulator.
-- **Coverage gate** on the logic layer (everything outside the SwiftUI views). The floor is committed in
+- **Coverage gate** on the logic layer (everything outside the SwiftUI views and the app entry point). The floor is committed in
   [`scripts/coverage-floor.json`](scripts/coverage-floor.json) and may only go up.
 - **Generated project check:** the committed Xcode project must match `project.yml`.
 - **Secret scan** of the full git history with gitleaks.
