@@ -8,7 +8,8 @@ The app is small on purpose. The interesting part is the pipeline around it: wha
 where a person must approve, how each run is verified, and how the whole thing is measured.
 
 > **Status:** under construction. Phase 1 (tests, coverage gate, secret scan, CI, issue forms) is in place.
-> The release train and the agent loop are next. Nothing below marked "planned" exists yet.
+> The release train (phase 2) is written and checked locally but has not run on GitHub yet. The agent loop
+> is next. Nothing below marked "planned" exists yet.
 
 ## The pipeline
 
@@ -31,13 +32,16 @@ flowchart LR
 
     classDef built fill:#0d2b12,stroke:#34C759,color:#eaffea
     classDef planned fill:#161616,stroke:#555,color:#bbb,stroke-dasharray:4 3
+    classDef written fill:#0d2b12,stroke:#34C759,color:#eaffea,stroke-dasharray:4 3
     classDef gate fill:#2b2500,stroke:#FFD60A,color:#fff7cc
     class I,CI built
-    class T,P,M,V,PR,R,X,S planned
+    class R,X written
+    class T,P,M,V,PR,S planned
     class GA,H,GB gate
 ```
 
-Green is built, dashed grey is planned, yellow is a decision only a person can make.
+Green is built, dashed green is written but has not run yet, dashed grey is planned, yellow is a decision
+only a person can make.
 
 | Step | What happens | Status |
 |---|---|---|
@@ -47,9 +51,10 @@ Green is built, dashed grey is planned, yellow is a decision only a person can m
 | 3–6 Plan, implement, verify, PR | A coding agent works on a branch with spend, time and turn limits, then opens a PR with evidence | planned |
 | 7 CI and review | Build, tests, coverage gate and secret scan on every PR; a second model reviews and can only comment | CI built, review planned |
 | Human review | A person merges. The agent cannot | always |
-| 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight | planned |
-| Gate B | The owner tries the build before testers get it | planned |
-| 9–10 Testers and signals | External TestFlight testers; crashes and feedback become new issues | planned |
+| 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight. See [the release train](docs/release.md) | written, not run yet |
+| Gate B | The owner tries the build, then approves the external step in GitHub | written, not run yet |
+| 9 External testers | The approved build goes to the external TestFlight group | written, not run yet |
+| 10 Tester signals | Crashes and feedback become new issues | planned |
 
 ## The app
 
@@ -87,6 +92,14 @@ Every pull request runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 - **Pinned actions:** every GitHub Action is pinned to a commit SHA.
 
 The workflow uses no secrets and has read-only permissions.
+
+## How a release works
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) turns a commit on `main` into a TestFlight
+build: it picks the build number, signs with credentials that only that job can read, uploads once, tags
+the commit, sets the tester notes from the merged pull request titles, and waits for the owner's approval
+before external testers get the build. A failed step stops the run and opens an issue; nothing is retried.
+[docs/release.md](docs/release.md) has the details and the one-time setup.
 
 ## Reporting a problem or asking for a change
 

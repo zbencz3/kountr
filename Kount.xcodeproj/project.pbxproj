@@ -675,6 +675,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount.widget;
+				PROVISIONING_PROFILE_SPECIFIER = "$(KOUNTR_WIDGET_PROFILE)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -715,6 +716,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount.widget;
+				PROVISIONING_PROFILE_SPECIFIER = "$(KOUNTR_WIDGET_PROFILE)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -750,6 +752,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount;
 				PRODUCT_MODULE_NAME = Kount;
 				PRODUCT_NAME = Kountr;
+				PROVISIONING_PROFILE_SPECIFIER = "$(KOUNTR_APP_PROFILE)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -940,6 +943,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.isylva.kount;
 				PRODUCT_MODULE_NAME = Kount;
 				PRODUCT_NAME = Kountr;
+				PROVISIONING_PROFILE_SPECIFIER = "$(KOUNTR_APP_PROFILE)";
 				SDKROOT = auto;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;

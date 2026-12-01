@@ -1,7 +1,7 @@
 # Public-readiness checklist
 
-What must be true before this repository is made public, and the steps that only the owner takes.
-Nothing here is done by an agent or by CI.
+What had to be true before this repository was made public, how it was published, and the settings that
+remain for the owner. Nothing here is done by CI or by the pipeline's agents.
 
 ## Done in the repository
 
@@ -16,80 +16,50 @@ Nothing here is done by an agent or by CI.
 | Issue forms for bug, feature, chore and text or colour change; blank issues off | done |
 | No debug unlock or Pro bypass: Pro comes only from StoreKit-verified entitlements | checked |
 
-## Owner steps before making it public
+## How it was published (2026-12-01)
 
-Each one changes the repository's settings or visibility, so it is done by hand.
+The repository was published **from a fresh repository**, not by changing the visibility of the original.
+A force-push does not delete old commits on GitHub: they stay reachable by hash, and the activity log and
+pull request history link to them. So the original was renamed and kept private, and a cleaned copy of the
+history was pushed to a new repository with the same name.
 
-### 1. Create the labels the issue forms apply
+What the cleaning changed, across every commit:
 
-A form silently skips a label that doesn't exist.
+- An App Store Connect API key ID and issuer ID in an early `CLAUDE.md` were replaced with placeholders.
+  They were identifiers, not the private key, which was never committed.
+- A local checkout path in early `CLAUDE.md` revisions was removed.
+- Commit author emails were replaced with the owner's GitHub no-reply address.
 
-```bash
-gh label create "type:bug" --color D73A4A --description "Something doesn't work" --repo zbencz3/kountr
-```
+File contents at the tip of each branch are byte-identical to the originals (same tree hashes). Commit
+hashes differ. Pull request #1 of the original repository (phase 1) exists here only as its merge commit.
 
-```bash
-gh label create "type:feature" --color 34C759 --description "New behaviour" --repo zbencz3/kountr
-```
+Checks run on the cleaned history before the visibility change: gitleaks over all commits, and searches
+of every revision for personal email addresses, local paths and the two identifiers.
 
-```bash
-gh label create "type:chore" --color 8E8E93 --description "No user-visible change" --repo zbencz3/kountr
-```
+## Settings applied at publish time
 
-```bash
-gh label create "type:copy" --color FFD60A --description "Text or colour change" --repo zbencz3/kountr
-```
+| Setting | Value |
+|---|---|
+| Issue labels `type:bug`, `type:feature`, `type:chore`, `type:copy` | created (a form silently skips a label that doesn't exist) |
+| Default workflow token permissions | read-only; workflows may not create or approve pull requests |
+| Allowed actions | GitHub-owned actions only (`actions/*`) |
+| Workflows from outside contributors | need approval for all external contributors |
+| Secret scanning and push protection | on |
+| Dependency vulnerability alerts | on |
+| Branch protection on `main` | pull request required; required checks `Secret scan and script tests` and `Build and unit tests (Xcode 26)`; applies to administrators too; no force pushes, no deletion; no bypass actors |
 
-### 2. Run the history scan one last time
+## Still for the owner
 
-```bash
-gitleaks git --no-banner --redact .
-```
+### 1. Two-factor authentication on the owner's GitHub account
 
-The history was rewritten once (2026-12-01) to remove an App Store Connect API key ID and issuer ID from
-an early `CLAUDE.md`. They were identifiers, not the private key, which was never committed.
+The account is the one key to everything here: whoever controls it can merge to `main` and start a
+release. Check Settings → Password and authentication.
 
-**Publish from a fresh repository, not by flipping this one.** A force-push does not delete the old commits
-on GitHub: they stay reachable by their hash, and the repository's activity log and pull request history
-link to them. Before going public:
+### 2. The release train's environments and secrets
 
-1. Rename this repository (for example to `kountr-archive`) and keep it private.
-2. Scrub one more line from the history before it is published: early revisions of `CLAUDE.md` contain a
-   local checkout path with a user name in it. Search for it, replace it across history, and confirm the
-   search comes back empty:
+See [release.md](release.md), "One-time setup".
 
-   ```bash
-   git grep -I -n "/Users/" $(git rev-list --all) -- CLAUDE.md
-   ```
+### 3. Optional: run the UI tests and the Xcode 27 job on every pull request
 
-3. Create a new empty `kountr` repository and push the cleaned `main` to it.
-4. Do the remaining steps below on the new repository.
-
-### 3. Actions settings (Settings → Actions → General)
-
-- Actions permissions: **Allow owner, and select non-owner, actions**; allow `actions/*` only.
-- Workflow permissions: **Read repository contents and packages permissions**.
-- Leave **Allow GitHub Actions to create and approve pull requests** off.
-- Fork pull request workflows: **Require approval for all external contributors**.
-
-### 4. Make the repository public (Settings → General → Danger Zone)
-
-Before clicking: confirm steps 1 to 3, and that `main` is green.
-
-### 5. After it is public: branch protection on `main`
-
-Branch protection is not available on a private repository on the free plan, so this comes after step 4.
-
-- Require a pull request before merging.
-- Require status checks: `Secret scan and script tests` and `Build and unit tests (Xcode 26)`.
-- Block force pushes and deletion.
-- Do not add any app or bot as a bypass actor.
-
-CI skips changes that touch only Markdown, license files and issue forms. With required checks on, such a
-pull request would wait forever; before turning them on, remove the `paths-ignore` block from `ci.yml`
-(CI is free on a public repository).
-
-### 6. After it is public: turn the non-blocking jobs on for every pull request
-
-While the repository is private, macOS minutes are metered, so the UI tests and the Xcode 27 job only run
-when started by hand (Actions → CI → Run workflow). Once public, they can run on every pull request.
+They are started by hand today (Actions → CI → Run workflow) because macOS minutes were metered while the
+repository was private. On a public repository they are free.

@@ -3,12 +3,9 @@ name: CI
 # Build, test, coverage gate and secret scan for every pull request.
 # No secrets are used here, so it is safe for pull requests from forks.
 on:
+  # Every pull request, including documentation-only ones: the checks are required for merging, and a
+  # pull request whose checks never start could not be merged.
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "LICENSE"
-      - "**/LICENSE"
-      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
     inputs:
       ui_tests:
@@ -29,7 +26,8 @@ concurrency:
 
 env:
   XCODE_APP: /Applications/Xcode_26.6.app
-  SIMULATOR: platform=iOS Simulator,name=iPhone 17,OS=26.5
+  SIMULATOR_NAME: iPhone 17
+  SIMULATOR_RUNTIME: iOS-26-5
   XCODEGEN_VERSION: 2.44.1
   XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
   GITLEAKS_VERSION: 8.30.1
@@ -99,7 +97,18 @@ jobs:
             exit 1
           fi
 
+      - name: Boot the simulator
+        # A fresh runner's simulator service can take a while to come up. Asking xcodebuild for a device
+        # by name before it has done so fails with "Unable to find a device", or hangs. So: find the
+        # device ourselves, boot it, wait until it is ready, and hand xcodebuild its identifier.
+        timeout-minutes: 8
+        run: |
+          udid="$(python3 scripts/find_simulator.py "$SIMULATOR_NAME" "$SIMULATOR_RUNTIME")"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+
       - name: Build and test
+        timeout-minutes: 15
         env:
           # Passed to the test process as KOUNTR_SKIP_STOREKIT_PURCHASES. Buying through a StoreKit
           # test session fails with "notEntitled" on a runner with no signing identity, so the
@@ -177,6 +186,12 @@ jobs:
           persist-credentials: false
       - name: Select Xcode
         run: sudo xcode-select -s "$XCODE_APP"
+      - name: Boot the simulator
+        timeout-minutes: 8
+        run: |
+          udid="$(python3 scripts/find_simulator.py "$SIMULATOR_NAME" "$SIMULATOR_RUNTIME")"
+          xcrun simctl bootstatus "$udid" -b
+          echo "SIMULATOR=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
       - name: Run UI tests
         run: |
           xcodebuild test \

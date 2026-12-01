@@ -47,6 +47,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.isylva.kount
         DEVELOPMENT_TEAM: 7TH7A8M6P4
         CODE_SIGN_STYLE: Automatic
+        # Empty for local builds (automatic signing). The release workflow sets it, together with
+        # CODE_SIGN_STYLE=Manual, to sign with the App Store profile. See docs/release.md.
+        PROVISIONING_PROFILE_SPECIFIER: $(KOUNTR_APP_PROFILE)
         INFOPLIST_KEY_CFBundleDisplayName: Kountr
         PRODUCT_NAME: Kountr
         PRODUCT_MODULE_NAME: Kount
@@ -82,6 +85,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.isylva.kount.widget
         DEVELOPMENT_TEAM: 7TH7A8M6P4
         CODE_SIGN_STYLE: Automatic
+        PROVISIONING_PROFILE_SPECIFIER: $(KOUNTR_WIDGET_PROFILE)
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: "Kountr Widget"
     plist:
