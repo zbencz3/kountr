@@ -72,6 +72,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Two commits: on a pull request HEAD is the merge commit and HEAD^1 the base branch tip,
+          # which the coverage gate reads without needing credentials or the network.
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Select Xcode
@@ -132,12 +135,19 @@ jobs:
 
       - name: Coverage gate
         env:
-          BASE_REF: ${{ github.base_ref }}
+          IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
           xcrun xccov view --report --json "$RUNNER_TEMP/TestResults.xcresult" > "$RUNNER_TEMP/coverage.json"
-          if [ -n "$BASE_REF" ] && git fetch --quiet --depth=1 origin "$BASE_REF"; then
-            git show FETCH_HEAD:scripts/coverage-floor.json > "$RUNNER_TEMP/base-floor.json" 2>/dev/null \
-              || rm -f "$RUNNER_TEMP/base-floor.json"
+          rm -f "$RUNNER_TEMP/base-floor.json"
+          if [ "$IS_PULL_REQUEST" = "true" ]; then
+            if ! git rev-parse --verify --quiet "HEAD^2" > /dev/null; then
+              echo "::error::Expected a merge commit so the base branch's coverage floor can be read. Refusing to skip the check."
+              exit 1
+            fi
+            # A base branch with no floor file yet is the only case where there is nothing to compare.
+            if git cat-file -e "HEAD^1:scripts/coverage-floor.json" 2> /dev/null; then
+              git show "HEAD^1:scripts/coverage-floor.json" > "$RUNNER_TEMP/base-floor.json"
+            fi
           fi
           python3 scripts/coverage_gate.py "$RUNNER_TEMP/coverage.json" \
             --floor scripts/coverage-floor.json \

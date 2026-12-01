@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 APP_TARGET = "Kountr.app"
-ROOTS = ("Kount/", "Shared/", "KountWidget/")
+ROOTS = ("Kount/", "Shared/")
 LAYERS = (
     ("views", ("Kount/Views/",)),
     ("app", ("Kount/App/",)),
