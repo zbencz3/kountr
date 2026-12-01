@@ -1,0 +1,386 @@
+name: Release
+
+# The release train: main -> signed build -> TestFlight (internal) -> approval -> external testers.
+#
+# Who holds what (see docs/release.md):
+#   plan      no secrets. Reads git, decides the build number, drafts the tester notes.
+#   build     signing certificate, profiles and the App Store Connect key. Reads only the checked-out
+#             code of main. It never sees pull request text, issue text or artifacts from other workflows.
+#   tag       permission to push a tag. No Apple credentials.
+#   notes     the App Store Connect key. Sends the drafted notes as data; no model, no shell evaluation.
+#   external  the App Store Connect key, behind the approval on the testflight-external environment.
+#   report    permission to open an issue. No Apple credentials.
+#
+# Nothing here retries an upload. A failed step stops the train and opens an issue.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "LICENSE"
+      - "**/LICENSE"
+      - ".github/ISSUE_TEMPLATE/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  XCODE_APP: /Applications/Xcode_26.6.app
+  XCODEGEN_VERSION: 2.44.1
+  XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
+  # The names of the two App Store provisioning profiles, as in scripts/release/ExportOptions.plist.
+  APP_PROFILE_NAME: Kountr App Store Auto
+  WIDGET_PROFILE_NAME: Kountr Widget App Store Auto
+  # The highest build number uploaded before this workflow existed.
+  BUILD_NUMBER_FLOOR: "26041801"
+
+jobs:
+  plan:
+    name: Plan the build
+    # Only main is released. A merge releases only when the owner has switched that on
+    # (repository variable RELEASE_ON_MERGE = true); until then the workflow is started by hand.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.RELEASE_ON_MERGE == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+      version: ${{ steps.plan.outputs.version }}
+      build: ${{ steps.plan.outputs.build }}
+      tag: ${{ steps.plan.outputs.tag }}
+      sha: ${{ steps.plan.outputs.sha }}
+      notes_b64: ${{ steps.plan.outputs.notes_b64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Decide the build number and draft the tester notes
+        id: plan
+        run: |
+          python3 scripts/release/plan.py --repo . --floor "$BUILD_NUMBER_FLOOR" --github-output "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          SKIP: ${{ steps.plan.outputs.skip }}
+          REASON: ${{ steps.plan.outputs.reason }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          NOTES_B64: ${{ steps.plan.outputs.notes_b64 }}
+        run: |
+          {
+            if [ "$SKIP" = "true" ]; then
+              echo "## Nothing to release"
+              echo "$REASON"
+            else
+              echo "## Releasing \`$TAG\`"
+              echo "Draft tester notes:"
+              echo '```'
+              printf '%s' "$NOTES_B64" | base64 --decode
+              echo
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Archive, sign and upload
+    needs: plan
+    if: needs.plan.outputs.skip == 'false'
+    runs-on: macos-26
+    timeout-minutes: 30
+    environment: testflight-internal
+    env:
+      BUILD: ${{ needs.plan.outputs.build }}
+      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          rm xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: The committed Xcode project matches project.yml
+        run: |
+          xcodegen generate
+          if ! git diff --exit-code -- Kount.xcodeproj; then
+            echo "::error::Kount.xcodeproj is out of date. Run 'xcodegen generate' and commit the result."
+            exit 1
+          fi
+
+      - name: Install the App Store Connect key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+
+      - name: This build number is not in App Store Connect yet
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          ASC_KEY_PATH="$RUNNER_TEMP/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
+            python3 scripts/release/asc.py assert-new-build --build "$BUILD"
+
+      - name: Install the signing certificate and profiles
+        env:
+          DIST_CERT_P12_BASE64: ${{ secrets.DIST_CERT_P12_BASE64 }}
+          DIST_CERT_PASSWORD: ${{ secrets.DIST_CERT_PASSWORD }}
+          APP_PROFILE_BASE64: ${{ secrets.APP_PROFILE_BASE64 }}
+          WIDGET_PROFILE_BASE64: ${{ secrets.WIDGET_PROFILE_BASE64 }}
+        run: |
+          umask 077
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+
+          printf '%s' "$DIST_CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$DIST_CERT_PASSWORD" -f pkcs12 -k "$KEYCHAIN" \
+            -T /usr/bin/codesign -T /usr/bin/security > /dev/null
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          if ! security find-identity -p codesigning -v "$KEYCHAIN" | grep -q "Apple Distribution"; then
+            echo "::error::The certificate in DIST_CERT_P12_BASE64 is not an Apple Distribution certificate with its private key."
+            exit 1
+          fi
+
+          PROFILES="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          mkdir -p "$PROFILES"
+          install_profile() { # <base64> <expected name>
+            printf '%s' "$1" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+            security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" -o "$RUNNER_TEMP/profile.plist"
+            name="$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")"
+            uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")"
+            if [ "$name" != "$2" ]; then
+              echo "::error::Expected the provisioning profile named '$2' but the secret holds '$name'."
+              exit 1
+            fi
+            mv "$RUNNER_TEMP/profile.mobileprovision" "$PROFILES/$uuid.mobileprovision"
+            rm "$RUNNER_TEMP/profile.plist"
+            echo "Installed profile '$name', expires $(security cms -D -i "$PROFILES/$uuid.mobileprovision" | plutil -extract ExpirationDate raw -)"
+          }
+          install_profile "$APP_PROFILE_BASE64" "$APP_PROFILE_NAME"
+          install_profile "$WIDGET_PROFILE_BASE64" "$WIDGET_PROFILE_NAME"
+
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Kount.xcodeproj -scheme Kount -configuration Release \
+            -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/Kountr.xcarchive" \
+            CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            KOUNTR_APP_PROFILE="$APP_PROFILE_NAME" \
+            KOUNTR_WIDGET_PROFILE="$WIDGET_PROFILE_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $RUNNER_TEMP/signing.keychain-db" \
+            > "$RUNNER_TEMP/archive.log" 2>&1
+
+      - name: Export the App Store package
+        run: |
+          set -o pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Kountr.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist scripts/release/ExportOptions.plist \
+            > "$RUNNER_TEMP/export.log" 2>&1
+
+      - name: The package carries the planned build number and a valid signature
+        run: |
+          cd "$RUNNER_TEMP/export"
+          unzip -q Kountr.ipa -d unpacked
+          APP=unpacked/Payload/Kountr.app
+          for plist in "$APP/Info.plist" "$APP"/PlugIns/*.appex/Info.plist; do
+            found="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
+            if [ "$found" != "$BUILD" ]; then
+              echo "::error::$plist has build number $found, expected $BUILD."
+              exit 1
+            fi
+          done
+          codesign --verify --deep --strict "$APP"
+          codesign -dvv "$APP" 2>&1 | grep -E "^(Identifier|Authority=Apple Distribution|TeamIdentifier)"
+          rm -rf unpacked
+
+      - name: Upload to App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          # One attempt. If it fails, the train stops and a person looks at the log.
+          API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" \
+            xcrun altool --upload-app -f "$RUNNER_TEMP/export/Kountr.ipa" -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+      - name: Show why the build failed
+        if: failure()
+        run: |
+          for log in archive export; do
+            if [ -f "$RUNNER_TEMP/$log.log" ]; then
+              echo "--- $log.log: errors ---"
+              grep -E "error:|\*\* (ARCHIVE|EXPORT) FAILED" "$RUNNER_TEMP/$log.log" | head -n 40 || true
+              echo "--- $log.log: last 40 lines ---"
+              tail -n 40 "$RUNNER_TEMP/$log.log"
+            fi
+          done
+
+      - name: Remove the credentials
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -rf "$RUNNER_TEMP/private_keys" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+
+      - name: Summary
+        run: echo "Uploaded build \`$BUILD\`. Apple now processes it, which usually takes a few minutes." >> "$GITHUB_STEP_SUMMARY"
+
+  tag:
+    name: Tag the released commit
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      BUILD: ${{ needs.plan.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - name: Push the tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "$VERSION (build $BUILD), uploaded to TestFlight" "$SHA"
+          git push origin "$TAG"
+
+  notes:
+    name: Wait for processing and set the tester notes
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: testflight-internal
+    env:
+      BUILD: ${{ needs.plan.outputs.build }}
+      NOTES_B64: ${{ needs.plan.outputs.notes_b64 }}
+      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Install the App Store Connect key
+        env:
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          umask 077
+          ASC_KEY_PATH="$RUNNER_TEMP/asc-key.p8"
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$ASC_KEY_PATH"
+          echo "ASC_KEY_PATH=$ASC_KEY_PATH" >> "$GITHUB_ENV"
+      - name: Wait until Apple has processed the build
+        run: python3 scripts/release/asc.py wait-for-build --build "$BUILD" --timeout 2400 --interval 60
+      - name: Set "What to Test"
+        run: python3 scripts/release/asc.py set-notes --build "$BUILD" --notes-b64 "$NOTES_B64"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$ASC_KEY_PATH"
+      - name: Summary
+        run: |
+          {
+            echo "Build \`$BUILD\` is available to the internal TestFlight group."
+            echo "Edit the tester notes in App Store Connect before approving the external step, if needed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  external:
+    name: Offer the build to external testers
+    needs: [plan, notes]
+    # Gate B: this job waits for the owner's approval on the testflight-external environment.
+    # It is skipped until the owner names the external TestFlight group (repository variable).
+    if: vars.EXTERNAL_TESTER_GROUP != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: testflight-external
+    env:
+      BUILD: ${{ needs.plan.outputs.build }}
+      GROUP: ${{ vars.EXTERNAL_TESTER_GROUP }}
+      ASC_APP_ID: ${{ vars.ASC_APP_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Install the App Store Connect key
+        env:
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          umask 077
+          ASC_KEY_PATH="$RUNNER_TEMP/asc-key.p8"
+          printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$ASC_KEY_PATH"
+          echo "ASC_KEY_PATH=$ASC_KEY_PATH" >> "$GITHUB_ENV"
+      - name: Add the build to the external group
+        run: python3 scripts/release/asc.py add-to-group --build "$BUILD" --group "$GROUP" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove the key
+        if: always()
+        run: rm -f "$ASC_KEY_PATH"
+
+  report:
+    name: Open an issue when the train stops
+    needs: [plan, build, tag, notes, external]
+    if: failure()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - name: Open the issue
+        run: |
+          failed="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion == "failure") | "- **\(.name)**, step: \([.steps[] | select(.conclusion == "failure") | .name] | join(", "))"')"
+          {
+            echo "The release run for \`${TAG:-an unplanned build}\` stopped. Nothing was retried."
+            echo
+            echo "Failed:"
+            echo "${failed:-- (no failed job reported; open the run)}"
+            echo
+            echo "Log: $RUN_URL"
+            echo
+            echo "Before starting the release again, check in App Store Connect whether the build arrived."
+            echo "The workflow refuses to upload a build number that is already there."
+          } > body.md
+          gh issue create --repo "$REPO" --title "Release ${TAG:-run} stopped" --body-file body.md
