@@ -8,7 +8,7 @@ Nothing here is done by an agent or by CI.
 | Item | State |
 |---|---|
 | Standalone `CLAUDE.md`: no private imports, local paths or pointers to private files | done |
-| Unit tests for models, view models, CSV, purchases and the widget snapshot | done |
+| Unit tests for models, view models, CSV, purchases and the widget snapshot | done (purchase and refund tests run locally only; see `ci.yml`) |
 | Coverage gate on the logic layer with a committed floor that may only go up | done |
 | Secret scan of the full history in CI (gitleaks, pinned and checksum verified) | done |
 | Split license: app all rights reserved, pipeline MIT | done |
@@ -46,9 +46,16 @@ gh label create "type:copy" --color FFD60A --description "Text or colour change"
 gitleaks git --no-banner --redact .
 ```
 
-Known and accepted: an old revision of `CLAUDE.md` contains an App Store Connect API **key ID** and
-**issuer ID**. They identify a key; they are not the key, and nothing works without the private `.p8` file,
-which was never committed. If that ever changes, revoke the key in App Store Connect.
+The history was rewritten once (2026-12-01) to remove an App Store Connect API key ID and issuer ID from
+an early `CLAUDE.md`. They were identifiers, not the private key, which was never committed.
+
+**Publish from a fresh repository, not by flipping this one.** A force-push does not delete the old commits
+on GitHub: they stay reachable by their hash, and the repository's activity log and pull request history
+link to them. Before going public:
+
+1. Rename this repository (for example to `kountr-archive`) and keep it private.
+2. Create a new empty `kountr` repository and push the rewritten `main` to it.
+3. Do the remaining steps below on the new repository.
 
 ### 3. Actions settings (Settings → Actions → General)
 
