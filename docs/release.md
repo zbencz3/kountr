@@ -174,14 +174,18 @@ The opened issue names the failed step. Then:
 
 To stop all releases: Actions → Release → "Disable workflow", or revoke the CI key in App Store Connect.
 
-## Not verified yet
+## What has run, and what has not
 
-The workflow has not run on GitHub: it needs the environments and secrets above. Checked so far:
+**First release: 2026-12-01, `v1.0-build26120101`.** Started by hand on `main`. Plan, archive, sign, upload,
+tag and tester notes all passed on the first attempt, in about five and a half minutes from start to
+"available to internal testers" (three minutes of that on the macOS runner). Checked afterwards against
+App Store Connect: the build is processed and in internal testing, and "What to Test" holds the drafted
+notes.
 
-- the archive and export commands, run locally with the same settings, produce a package signed with the
-  distribution certificate, carrying the passed build number in the app and the widget;
-- the App Store Connect client's read calls, against the live API;
-- the scripts' unit tests (`python3 -m unittest discover -s scripts/tests`).
+That run confirmed the parts that could not be tested locally: the keychain import on a hosted runner,
+`altool` with a key made for CI, the build-number check, and setting the notes.
 
-Still open until the first real run: the keychain import on a hosted runner, `altool` with the CI key,
-and the three write calls (notes, group, beta review submission).
+**Not run yet:** the external step. It needs an external tester group and the TestFlight test information
+(section 5 above), and then covers three things that are still untested: the approval on
+`testflight-external`, adding a build to a group, and the beta review submission. The failure path (a
+stopped run opening an issue) has not been exercised either.
