@@ -1,0 +1,67 @@
+---
+name: kountr-change
+description: How to make one small change in the Kountr iOS app, with its test and its What's New entry. Use for any task that changes the app's behaviour, text or appearance.
+---
+
+# Making a change in Kountr
+
+One task, one small change. Work in this order.
+
+## 1. Find the place
+
+| The task is about | Look in |
+|---|---|
+| Text, colours, layout of a screen | `Kount/Views/`, shared pieces in `Kount/Views/Components/` |
+| Colours and fonts themselves | `Kount/Theme/KountColors.swift`, `Kount/Theme/KountFonts.swift` (never hard-code a colour or font in a view) |
+| What a screen computes or decides | `Kount/ViewModels/`, `Kount/Utilities/` |
+| Import and export | `Kount/Services/CSVService.swift` |
+| The widget | `KountWidget/`, with shared code in `Shared/Widget/` |
+
+Read the file you will change and one test file that covers something similar before you edit.
+
+## 2. Make the change
+
+- Put logic where it can be tested: a view model or a type in `Kount/Utilities/`, not inside a view body.
+- A new file is picked up from its folder. After adding or removing a file run `xcodegen generate`; never
+  edit `Kount.xcodeproj` by hand.
+- Stop if the change needs anything under "Protected areas" in `CLAUDE.md`. Say which file and why in
+  your final message. Do not try a workaround.
+
+## 3. Test it
+
+- Tests use Swift Testing (`@Test`, `#expect`) in `KountTests/`. Add a test for the behaviour you
+  changed; put it in the existing file for that area, or a new file named after the type.
+- For time-dependent logic pass the clock in (see `KountTests/TestSupport.swift`: `Fixed.now`,
+  `Fixed.calendar`). Do not read the real clock in a test.
+- A pure text or colour change with no logic needs no new test; say so in your final message.
+- Never edit or delete an existing test to make it pass. If a test is wrong, say so and stop.
+
+## 4. Announce it
+
+If a user of the app can see the change, add one entry at the **top** of `Kount/Resources/WhatsNew.json`:
+
+```json
+{
+  "date": "2026-12-02",
+  "title": "Friendlier empty list",
+  "detail": "The empty list now says what to do next.",
+  "issue": 12
+}
+```
+
+Today's date, a title of at most 60 characters, a detail of at most 200, written for a user of the app,
+and the issue number from the task. A change nobody can see gets no entry.
+
+## 5. Check it
+
+The build and the unit tests run on their own when you finish, and you are told what failed. To run them
+yourself:
+
+```bash
+scripts/pipeline/verify.sh
+```
+
+## 6. Report
+
+End with a short message: what you changed and why, which test covers it, and what a reviewer should
+look at closely. If you stopped without finishing, say exactly what blocked you.
