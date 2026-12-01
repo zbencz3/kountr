@@ -1,7 +1,9 @@
 # The agent loop
 
 How an issue becomes work for the coding agent, and what stops an issue from steering the pipeline.
-This page grows as the steps land. Built so far: **triage** and **Gate A**.
+This page grows as the steps land. Built so far: **triage**, **Gate A**, and the **coding agent's run**
+(implement, self-verify and the pull request with its evidence). A plan posted before the code is
+written, and the review agent, are next.
 
 ## Triage (step 2)
 
@@ -47,9 +49,68 @@ Work starts only when the owner adds the label `agent:go`. No model runs at this
   SHA-256. Every later step reads the task from that comment and checks the hash; it never reads the live
   issue or its other comments. Editing the issue after approval changes nothing. To change the task:
   remove `agent:go`, edit, approve again.
-- **Only the pipeline's own comment will be trusted.** The steps that read the snapshot are not built yet.
-  They will accept one only if the Actions bot wrote it and its hash matches; the hash check and the
-  "written by the bot" lookup already exist and are tested.
+- **Only the pipeline's own comment is trusted.** The agent's task is read from the newest snapshot that
+  the Actions bot wrote and whose hash still matches. A comment by someone else that imitates one is
+  ignored.
+
+## The agent's run (steps 4 to 6)
+
+Same workflow, three more jobs. Code: [`task.py`](../scripts/pipeline/task.py),
+[`agent_run.py`](../scripts/pipeline/agent_run.py), [`verify.sh`](../scripts/pipeline/verify.sh),
+[`protected_paths.py`](../scripts/pipeline/protected_paths.py), [`evidence.py`](../scripts/pipeline/evidence.py).
+
+| Job | Holds | Cannot |
+|---|---|---|
+| Agent implements the task | the model credential, the frozen task | push or write to the repository (read-only token); run commands or reach the web (the agent has file tools only) |
+| Check the patch and open the pull request | a short-lived GitHub App token that can push a branch and open a pull request | reach the model; it never executes the patch |
+| Record the outcome on the issue | permission to comment and label | anything else |
+
+How a run goes:
+
+1. **The task** is built from the Gate A snapshot and placed after a fixed set of instructions, fenced
+   off as data.
+2. **The agent edits files.** Its toolbox is read, search, edit and write. It has no shell, no web access
+   and no MCP servers, and prompts for anything else are denied. It reads `CLAUDE.md` and the
+   [`kountr-change`](../.claude/skills/kountr-change/SKILL.md) skill.
+3. **The checks run** ([`verify.sh`](../scripts/pipeline/verify.sh)): regenerate the project, validate the
+   What's New file, build, run the unit tests. They execute code the agent wrote, so they run in a child
+   process with the model credentials removed from its environment.
+4. **Failures go back to the agent**, in the same session, with a short description of what failed. At
+   most three rounds, inside one budget for the whole run (default $1.00). If the check script itself
+   breaks, the run stops at once; the agent is not asked to fix the pipeline.
+5. **The work leaves as a patch file.** A second job applies it to a clean checkout and checks every
+   changed path against the protected list **before anything is pushed**. The scripts that judge the
+   patch come from a separate, untouched checkout, so a patch cannot change the code that checks it.
+6. **A pull request is opened by ordinary code**, not by the model, on the branch `agent/issue-<number>`.
+   Its body is the evidence: the task and its snapshot hash, the agent's final message quoted as plain
+   text, the files, the checks that ran, edits to existing tests called out for the reviewer, and the
+   run's model, turns, time and cost. CI then runs on it like on any pull request, plus the
+   protected-path check again.
+7. **If there is no pull request**, the issue gets a comment saying why, with the failed check and the
+   agent's last message, and the label `needs-human`. Nothing is pushed.
+
+The agent cannot merge. Branch protection applies to everyone, and the GitHub App is not a bypass actor.
+
+### Limits
+
+| Limit | Value | Where |
+|---|---|---|
+| Spend per run, all rounds | $1.00 (`AGENT_BUDGET_USD`) | `--max-budget-usd`, tracked across rounds |
+| Rounds | 3 | `agent_run.py` |
+| Turns per round | 40 | `--max-turns` |
+| Time | 35 minutes for the agent step, 45 for the job | workflow timeouts |
+| Files changed | 30 | `protected_paths.py` |
+| Runs at once | 1 for the repository | workflow concurrency |
+
+### Rehearsal (2026-12-01)
+
+The run was rehearsed once on a developer machine, on a throwaway clone, with a text-change task
+("change the sentence under 'No Events Yet'"): the agent changed the right line and added a correct What's
+New entry in two files, in 14 turns and 29 seconds, for $0.17 on `claude-sonnet-5-5`. The first rehearsal
+also found a bug in the check script (fixed, with a test for how the runner reports it). The agent's
+changes then passed the real build and all 106 unit tests, applied cleanly as a patch, passed the
+protected-path check, and produced the pull request text. One run is not a measurement; the eval phase
+does that.
 
 ## Stopping everything
 
@@ -72,8 +133,31 @@ Backups: disable a workflow under Actions, or revoke the model key in the Claude
    gh secret set ANTHROPIC_API_KEY --env agent-triage --repo zbencz3/kountr
    ```
 
-3. **The labels** in [`scripts/pipeline/labels.json`](../scripts/pipeline/labels.json).
-4. **Switch it on:**
+   For the agent's run, a second environment `agent-implement` (restricted to `main`) with its own
+   credential: either `ANTHROPIC_API_KEY` (a second key with its own spend limit) or
+   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude subscription).
+3. **A GitHub App for the agent's pull requests.** A pull request opened with the workflow's own token
+   does not start CI, so the publish job uses an App:
+   - Settings → Developer settings → GitHub Apps → New GitHub App. Name it (for example
+     `kountr-agent`), untick Webhook → Active.
+   - Repository permissions: **Contents: Read and write**, **Pull requests: Read and write**. Nothing
+     else; in particular not Workflows and not Administration.
+   - "Only on this account", create, then **Generate a private key** (a `.pem` downloads) and
+     **Install App** on the `kountr` repository only.
+   - Store both in a third environment, `agent-publish`, restricted to `main`:
+
+     ```bash
+     gh secret set AGENT_APP_ID --env agent-publish --repo zbencz3/kountr
+     ```
+
+     ```bash
+     gh secret set AGENT_APP_PRIVATE_KEY --env agent-publish --repo zbencz3/kountr < ~/Downloads/kountr-agent.private-key.pem
+     ```
+
+   - Do not add the App as a bypass actor on branch protection.
+
+4. **The labels** in [`scripts/pipeline/labels.json`](../scripts/pipeline/labels.json).
+5. **Switch it on:**
 
    ```bash
    gh variable set AGENT_ENABLED --body true --repo zbencz3/kountr
@@ -81,7 +165,11 @@ Backups: disable a workflow under Actions, or revoke the model key in the Claude
 
 ## Not verified yet
 
-Triage and Gate A have not run on GitHub. Checked so far: the unit tests (cleaning, validation, the
+Nothing on this page has run on GitHub yet. For the agent's run, beyond the rehearsal above: installing
+the agent on a hosted runner, the App token, the push and the pull request call are untested, and the
+agent has only been tried on one easy task.
+
+For triage and Gate A, checked so far: the unit tests (cleaning, validation, the
 decision rules, the snapshot round trip and tamper check), and the model call against a fake server with
 the pinned client library (a normal answer, a refusal and an overloaded API). Open until the first real
 issue: the real model's answers on real issues, the environment's key, and the label and comment calls.

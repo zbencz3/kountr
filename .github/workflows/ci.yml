@@ -63,6 +63,11 @@ jobs:
       - name: Script tests
         run: python3 -m unittest discover -s scripts/tests -v
 
+      - name: The agent's pull requests stay out of the protected paths
+        # The agent's work is checked before it is pushed; this checks it again where a reviewer sees it.
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'agent/')
+        run: git diff --name-status HEAD^1 HEAD | python3 scripts/pipeline/protected_paths.py
+
       - name: Pipeline site tests
         run: node --test site/tests/state.test.mjs
 

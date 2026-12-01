@@ -10,7 +10,8 @@ where a person must approve, how each run is verified, and how the whole thing i
 > **Status:** under construction. Phase 1 (tests, coverage gate, secret scan, CI, issue forms) is in place.
 > The release train (phase 2) works: the first build went from `main` to TestFlight's internal testers on
 > 2026-12-01 without anyone touching Xcode. The external-tester step behind Gate B is written but has not
-> run yet. The agent loop is next. Nothing below marked "planned" exists yet.
+> run yet. The agent loop (triage, the owner's approval, the coding agent's run) is written and was
+> rehearsed on a developer machine, but has not run on GitHub yet. Nothing below marked "planned" exists yet.
 
 ## The pipeline
 
@@ -36,8 +37,8 @@ flowchart LR
     classDef written fill:#0d2b12,stroke:#34C759,color:#eaffea,stroke-dasharray:4 3
     classDef gate fill:#2b2500,stroke:#FFD60A,color:#fff7cc
     class I,CI,R built
-    class T,X written
-    class P,M,V,PR,S planned
+    class T,M,V,PR,X written
+    class P,S planned
     class GA,H,GB gate
 ```
 
@@ -53,8 +54,9 @@ public GitHub API in your browser.
 | 1 Intake | Issues come in through [forms](.github/ISSUE_TEMPLATE) for bugs, features, chores and text or colour changes | built |
 | 2 Triage | A model labels the issue and scores its risk. It has no tools and cannot write. See [the agent loop](docs/agent-loop.md) | written, not run yet |
 | Gate A | Only the owner's approval starts work, and it freezes the task so later edits cannot change it | written, not run yet |
-| 3–6 Plan, implement, verify, PR | A coding agent works on a branch with spend, time and turn limits, then opens a PR with evidence | planned |
-| 7 CI and review | Build, tests, coverage gate and secret scan on every PR; a second model reviews and can only comment | CI built, review planned |
+| 3 Plan | A short plan posted on the issue before code is written | planned |
+| 4–6 Implement, verify, PR | A coding agent with file tools only edits the code inside spend, time and round limits; its patch is checked against the protected paths, and ordinary code opens the PR with evidence | written, rehearsed locally, not run on GitHub yet |
+| 7 CI and review | Build, tests, coverage gate and secret scan on every PR, and the protected-path check on the agent's PRs; a second model reviews and can only comment | CI built, review planned |
 | Human review | A person merges. The agent cannot | always |
 | 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight. See [the release train](docs/release.md) | built |
 | Gate B | The owner tries the build, then approves the external step in GitHub | written, not run yet |

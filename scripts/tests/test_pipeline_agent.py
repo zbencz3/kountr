@@ -274,6 +274,22 @@ class AgentLoopTests(unittest.TestCase):
         self.assertEqual(second[second.index("--max-budget-usd") + 1], "0.40")
         self.assertEqual(outcome["stopped"], "the $1.00 budget was used up")
 
+    def test_broken_checks_stop_the_run_instead_of_spending_another_round(self):
+        broken = [agent_run.broken("the check script exited 1 without a result: KOUNTR_TEST_ENV[@]: unbound variable")]
+        outcome, calls = self.run_loop([self.result()] * 3, [broken])
+        self.assertFalse(outcome["passed"])
+        self.assertEqual(len(calls["agent"]), 1)
+        self.assertIn("unbound variable", outcome["stopped"])
+
+    def test_a_check_script_that_dies_reports_its_own_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "verify.sh"
+            script.write_text("#!/bin/bash\necho 'line 41: unbound variable' >&2\nexit 1\n")
+            script.chmod(0o755)
+            checks = agent_run.run_checks([str(script)], Path(directory) / "checks.json", 30)
+        self.assertTrue(checks[0]["infrastructure"])
+        self.assertIn("exited 1 without a result: line 41: unbound variable", checks[0]["detail"])
+
     def test_an_agent_error_stops_the_run_without_running_checks(self):
         outcome, calls = self.run_loop([self.result(is_error=True, subtype="error_max_turns")], [])
         self.assertFalse(outcome["passed"])

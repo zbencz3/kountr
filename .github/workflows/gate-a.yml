@@ -1,33 +1,63 @@
-name: Gate A
+name: Gate A and agent run
 
-# The owner's approval starts work on an issue: adding the label `agent:go` freezes the task.
-# No model runs here and no secret is used. The job records the issue exactly as it stood at
-# approval; every later step reads the task from that record, not from the live issue.
+# The owner's approval starts work on an issue: adding the label `agent:go` freezes the task, and the
+# coding agent then works on exactly that frozen task.
+#
+# Who holds what (see docs/agent-loop.md):
+#   freeze     permission to comment and label. No model, no secret.
+#   implement  the model credential and the frozen task. Read-only token. The agent has file tools
+#              only: no shell, no web. Its output is a patch file, nothing else.
+#   publish    permission to push a branch and open a pull request (a GitHub App token). No model.
+#              It treats the patch as untrusted data: it is checked against the protected paths
+#              before anything is pushed, and it is never executed here.
+#   report     permission to comment and label. Says why there is no pull request.
+#
+# The agent cannot push, merge, or touch main. A person reviews and merges its pull request.
 on:
   issues:
     types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number of an already approved issue, to run the agent again
+        required: true
+        type: number
 
 permissions: {}
 
+# One agent run at a time for the whole repository, and never cancelled halfway.
 concurrency:
-  group: gate-a-${{ github.event.issue.number }}
+  group: agent
   cancel-in-progress: false
+
+env:
+  XCODE_APP: /Applications/Xcode_26.6.app
+  SIMULATOR_NAME: iPhone 17
+  SIMULATOR_RUNTIME: iOS-26-5
+  XCODEGEN_VERSION: 2.44.1
+  XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
+  CLAUDE_CODE_VERSION: 2.1.333
+  ISSUE: ${{ github.event.issue.number || inputs.issue }}
 
 jobs:
   freeze:
     name: Freeze the approved issue
-    if: github.event.label.name == 'agent:go' && vars.AGENT_ENABLED == 'true'
+    if: >-
+      vars.AGENT_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.label.name == 'agent:go')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       issues: write
+    outputs:
+      approved: ${{ steps.who.outputs.approved }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      ISSUE: ${{ github.event.issue.number }}
-      SENDER: ${{ github.event.sender.login }}
+      SENDER: ${{ github.event.sender.login || github.actor }}
       OWNER: ${{ github.repository_owner }}
+      EVENT: ${{ github.event_name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,11 +75,256 @@ jobs:
           fi
 
       - name: Freeze the task
-        if: steps.who.outputs.approved == 'true'
+        # A manual re-run works on the snapshot that already exists; it does not take a new one.
+        if: steps.who.outputs.approved == 'true' && env.EVENT == 'issues'
         run: |
           set -o pipefail
           gh api "repos/$REPO/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
           python3 scripts/pipeline/snapshot.py --issue "$RUNNER_TEMP/issue.json" --approved-by "$SENDER" \
             --comment-out "$RUNNER_TEMP/snapshot.md" | tee -a "$GITHUB_STEP_SUMMARY"
-          python3 scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$ISSUE" --body-file "$RUNNER_TEMP/snapshot.md" --marker "<!-- kountr:snapshot v1 -->"
+          python3 scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$ISSUE" \
+            --body-file "$RUNNER_TEMP/snapshot.md" --marker "<!-- kountr:snapshot v1 -->"
           gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent:queued"
+
+  implement:
+    name: Agent implements the task
+    needs: freeze
+    if: needs.freeze.outputs.approved == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: agent-implement
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      passed: ${{ steps.agent.outputs.passed }}
+      has_changes: ${{ steps.patch.outputs.has_changes }}
+      reason: ${{ steps.agent.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "$XCODE_APP"
+
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          rm xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Boot the simulator
+        timeout-minutes: 8
+        run: |
+          udid="$(python3 scripts/find_simulator.py "$SIMULATOR_NAME" "$SIMULATOR_RUNTIME")"
+          xcrun simctl bootstatus "$udid" -b
+          echo "KOUNTR_DESTINATION=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+
+      - name: Install the agent (pinned)
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          claude --version
+
+      - name: Read the frozen task
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          gh api "repos/$REPO/issues/$ISSUE/comments" --paginate --slurp | jq 'add' > "$RUNNER_TEMP/comments.json"
+          mkdir -p "$RUNNER_TEMP/handoff"
+          python3 scripts/pipeline/task.py --comments "$RUNNER_TEMP/comments.json" \
+            --prompt-out "$RUNNER_TEMP/prompt.md" --task-out "$RUNNER_TEMP/handoff/task.json"
+
+      - name: Run the agent
+        id: agent
+        # The only step that holds the model credential. The agent's own code is built and tested by
+        # a child process that does not receive it (scripts/pipeline/agent_run.py).
+        timeout-minutes: 35
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL || 'claude-sonnet-5-5' }}
+          AGENT_BUDGET: ${{ vars.AGENT_BUDGET_USD || '1.00' }}
+          DISABLE_UPDATES: "1"
+          KOUNTR_SKIP_STOREKIT_PURCHASES: "1"
+        run: |
+          # An unset secret arrives as an empty string; an empty key would shadow the other credential.
+          if [ -z "$ANTHROPIC_API_KEY" ]; then unset ANTHROPIC_API_KEY; fi
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then unset CLAUDE_CODE_OAUTH_TOKEN; fi
+          if python3 scripts/pipeline/agent_run.py --prompt "$RUNNER_TEMP/prompt.md" \
+               --run-out "$RUNNER_TEMP/handoff/run.json" --model "$AGENT_MODEL" --budget "$AGENT_BUDGET"; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f "$RUNNER_TEMP/handoff/run.json" ]; then
+            reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("stopped", ""))' "$RUNNER_TEMP/handoff/run.json")"
+            echo "reason=$reason" >> "$GITHUB_OUTPUT"
+            python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); a=r["agent"]; print("Agent: %d rounds, %d turns, $%.2f, checks passed: %s" % (a["rounds"], a["num_turns"], a["total_cost_usd"], r["passed"]))' \
+              "$RUNNER_TEMP/handoff/run.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "reason=the agent run produced no result" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Collect the changes as a patch
+        id: patch
+        run: |
+          git add --all
+          git diff --cached --binary > "$RUNNER_TEMP/handoff/agent.patch"
+          if [ -s "$RUNNER_TEMP/handoff/agent.patch" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+          git diff --cached --stat | tail -n 20
+
+      - name: Hand the work over
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-handoff
+          path: ${{ runner.temp }}/handoff
+          retention-days: 14
+          if-no-files-found: ignore
+
+  publish:
+    name: Check the patch and open the pull request
+    needs: implement
+    if: needs.implement.outputs.passed == 'true' && needs.implement.outputs.has_changes == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: agent-publish
+    permissions:
+      contents: read
+    outputs:
+      published: ${{ steps.push.outputs.published }}
+      reason: ${{ steps.check.outputs.reason }}
+    env:
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: A short-lived token for the agent's GitHub App
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.AGENT_APP_ID }}
+          private-key: ${{ secrets.AGENT_APP_PRIVATE_KEY }}
+
+      # Two checkouts of the same commit: `pipeline` holds the scripts that judge the patch and is never
+      # modified; `work` is where the patch is applied. A patch cannot change the code that checks it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pipeline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: work
+          token: ${{ steps.app.outputs.token }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-handoff
+          path: handoff
+
+      - name: Apply the patch and check it against the protected paths
+        id: check
+        working-directory: work
+        run: |
+          if ! git apply --index --whitespace=nowarn ../handoff/agent.patch 2> ../apply.log; then
+            echo "reason=the patch did not apply to main: $(head -n 3 ../apply.log | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --cached --name-status > ../files.txt
+          if python3 ../pipeline/scripts/pipeline/protected_paths.py --name-status ../files.txt --flags-out ../flags.txt > ../protected.log; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            cat ../protected.log
+            echo "reason=the change touches protected paths: $(grep -o 'protected: .*' ../protected.log | cut -c12- | head -n 5 | paste -sd';' -)" >> "$GITHUB_OUTPUT"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push the branch and open the pull request
+        id: push
+        if: steps.check.outputs.ok == 'true'
+        working-directory: work
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          branch="$(python3 -c 'import json; print(json.load(open("../handoff/task.json"))["branch"])')"
+          issue="$(python3 -c 'import json; print(json.load(open("../handoff/task.json"))["number"])')"
+          python3 ../pipeline/scripts/pipeline/evidence.py pr --task ../handoff/task.json --run ../handoff/run.json \
+            --name-status ../files.txt --flags ../flags.txt --run-url "$RUN_URL" \
+            --title-out ../title.txt --body-out ../body.md
+          bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git checkout -q -b "$branch"
+          git commit -q -F - <<MESSAGE
+          $(cat ../title.txt)
+
+          Written by the coding agent for issue #${issue}.
+          MESSAGE
+          # The agent's branches are its own: a new run for the same issue replaces the old attempt.
+          git push --force origin "HEAD:refs/heads/$branch"
+          existing="$(gh pr list --repo "$REPO" --head "$branch" --state open --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --repo "$REPO" --title "$(cat ../title.txt)" --body-file ../body.md
+          else
+            gh pr create --repo "$REPO" --base main --head "$branch" --title "$(cat ../title.txt)" --body-file ../body.md
+          fi
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Record the outcome on the issue
+    needs: [freeze, implement, publish]
+    if: always() && needs.freeze.outputs.approved == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      PUBLISHED: ${{ needs.publish.outputs.published }}
+      IMPLEMENT_RESULT: ${{ needs.implement.result }}
+      PASSED: ${{ needs.implement.outputs.passed }}
+      HAS_CHANGES: ${{ needs.implement.outputs.has_changes }}
+      AGENT_REASON: ${{ needs.implement.outputs.reason }}
+      PUBLISH_RESULT: ${{ needs.publish.result }}
+      PUBLISH_REASON: ${{ needs.publish.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: agent-handoff
+          path: handoff
+      - name: Label the issue and explain a missing pull request
+        run: |
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:queued" > /dev/null 2>&1 || true
+          if [ "$PUBLISHED" = "true" ]; then
+            gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent:pr-open"
+            exit 0
+          fi
+          if [ "$IMPLEMENT_RESULT" != "success" ]; then reason="the agent job ended with: $IMPLEMENT_RESULT"
+          elif [ "$PASSED" != "true" ]; then reason="${AGENT_REASON:-the checks did not pass}"
+          elif [ "$HAS_CHANGES" != "true" ]; then reason="the agent finished without changing any file"
+          elif [ -n "$PUBLISH_REASON" ]; then reason="$PUBLISH_REASON"
+          else reason="the publish job ended with: $PUBLISH_RESULT"
+          fi
+          if [ ! -f handoff/task.json ]; then echo "{\"number\": $ISSUE, \"title\": \"\", \"sha256\": \"\"}" > task.json; else cp handoff/task.json task.json; fi
+          python3 scripts/pipeline/evidence.py failure --task task.json --run handoff/run.json \
+            --reason "$reason" --run-url "$RUN_URL" --body-out comment.md
+          python3 scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$ISSUE" --body-file comment.md --marker "<!-- kountr:agent-run -->"
+          gh issue edit "$ISSUE" --repo "$REPO" --add-label "needs-human"

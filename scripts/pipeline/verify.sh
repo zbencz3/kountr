@@ -36,9 +36,9 @@ fi
 
 # 3. Build and unit tests.
 if [ "$failed" -eq 0 ]; then
-  KOUNTR_TEST_ENV=()
-  [ -n "${KOUNTR_SKIP_STOREKIT_PURCHASES:-}" ] && KOUNTR_TEST_ENV=(env TEST_RUNNER_KOUNTR_SKIP_STOREKIT_PURCHASES=1)
-  "${KOUNTR_TEST_ENV[@]}" xcodebuild test -project Kount.xcodeproj -scheme Kount -destination "$DESTINATION" \
+  # On a runner with no signing identity the two StoreKit purchase tests cannot pass; CI sets this.
+  if [ -n "${KOUNTR_SKIP_STOREKIT_PURCHASES:-}" ]; then export TEST_RUNNER_KOUNTR_SKIP_STOREKIT_PURCHASES=1; fi
+  xcodebuild test -project Kount.xcodeproj -scheme Kount -destination "$DESTINATION" \
     -only-testing:KountTests > "$LOG" 2>&1
   status=$?
   summary="$(grep -E "Test run with" "$LOG" | tail -n 1 | sed -E 's/^[^T]*//')"

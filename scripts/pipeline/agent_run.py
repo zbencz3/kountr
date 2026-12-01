@@ -96,15 +96,21 @@ def run_checks(verify: list[str], checks_file: Path, timeout: int) -> list[dict]
     """Build and test the agent's work, without the model credentials in the environment."""
     checks_file.unlink(missing_ok=True)
     try:
-        subprocess.run([*verify, "--json", str(checks_file)], env=without_credentials(dict(os.environ)),
-                       capture_output=True, text=True, timeout=timeout, check=False)
+        completed = subprocess.run([*verify, "--json", str(checks_file)], env=without_credentials(dict(os.environ)),
+                                   capture_output=True, text=True, timeout=timeout, check=False)
     except subprocess.TimeoutExpired:
-        return [{"name": "Build and unit tests", "passed": False, "detail": f"did not finish within {timeout} seconds"}]
+        return [broken(f"the checks did not finish within {timeout} seconds")]
     try:
         checks = json.loads(checks_file.read_text())
     except (OSError, ValueError):
-        return [{"name": "Build and unit tests", "passed": False, "detail": "the check script wrote no result"}]
-    return checks if isinstance(checks, list) and checks else [{"name": "Build and unit tests", "passed": False, "detail": "no checks ran"}]
+        output = (completed.stderr or completed.stdout).strip()[-MAX_FEEDBACK:]
+        return [broken(f"the check script exited {completed.returncode} without a result: {output}")]
+    return checks if isinstance(checks, list) and checks else [broken("the check script reported no checks")]
+
+
+def broken(detail: str) -> dict:
+    """The checks themselves could not run. That is the pipeline's fault, not something the agent can fix."""
+    return {"name": "Checks could not run", "passed": False, "detail": detail, "infrastructure": True}
 
 
 def orchestrate(prompt: str, *, model: str, max_rounds: int, max_turns: int, budget: float,
@@ -132,6 +138,10 @@ def orchestrate(prompt: str, *, model: str, max_rounds: int, max_turns: int, bud
         last_checks = checks(verify, checks_file, checks_timeout)
         if all(check.get("passed") for check in last_checks):
             return {"agent": totals, "checks": last_checks, "passed": True, "stopped": ""}
+        if any(check.get("infrastructure") for check in last_checks):
+            # Asking the agent to fix a broken check script only spends money.
+            stopped = "the checks could not run: " + "; ".join(str(c.get("detail", "")) for c in last_checks if c.get("infrastructure"))
+            break
         if not session:
             stopped = "the checks failed and the session could not be continued"
             break
