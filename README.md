@@ -43,6 +43,10 @@ flowchart LR
 Green is built, dashed green is written but has not run yet, dashed grey is planned, yellow is a decision
 only a person can make.
 
+**Live version:** [zbencz3.github.io/kountr](https://zbencz3.github.io/kountr/) shows the same pipeline as
+a canvas, with what each step is doing right now. It is a static page ([`site/`](site)) that reads the
+public GitHub API in your browser.
+
 | Step | What happens | Status |
 |---|---|---|
 | 1 Intake | Issues come in through [forms](.github/ISSUE_TEMPLATE) for bugs, features, chores and text or colour changes | built |
@@ -113,5 +117,5 @@ Two licenses, on purpose:
 - **The app** (`Kount/`, `KountWidget/`, `Shared/`, the tests, the Xcode project and all assets) is
   **all rights reserved**. You are welcome to read it; you may not reuse it or publish an app built from it.
   See [LICENSE](LICENSE).
-- **The pipeline** (`.github/`, `scripts/`, `docs/`) is **MIT**. Take the workflows and scripts and use them.
+- **The pipeline** (`.github/`, `scripts/`, `docs/`, `site/`) is **MIT**. Take the workflows and scripts and use them.
   See the `LICENSE` file in each of those directories.

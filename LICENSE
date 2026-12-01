@@ -22,6 +22,7 @@ the MIT License; see the LICENSE file inside each one:
   .github/   workflows and issue forms
   scripts/   CI helper scripts
   docs/      pipeline documentation
+  site/      the pipeline status page
 
 THIS MATERIAL IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM,
