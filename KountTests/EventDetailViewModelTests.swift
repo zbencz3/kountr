@@ -9,7 +9,8 @@ struct EventDetailViewModelTests {
     private func makeVM(_ timestamps: [Date]) throws -> (EventDetailViewModel, TestStack) {
         let stack = try TestStack()
         let event = stack.makeEvent(timestamps: timestamps)
-        return (EventDetailViewModel(event: event, modelContext: stack.context), stack)
+        let vm = EventDetailViewModel(event: event, modelContext: stack.context, now: { Fixed.now }, calendar: Fixed.calendar)
+        return (vm, stack)
     }
 
     @Test("Occurrences are listed newest first, with first and last dates")
@@ -79,7 +80,7 @@ struct EventDetailViewModelTests {
     @Test("Average per week divides by weeks since the first occurrence")
     func averagePerWeek() throws {
         let (vm, _) = try makeVM([day(-14), day(-7), day(-3), day(0)])
-        #expect(abs(vm.averagePerWeek - 2.0) < 0.2)
+        #expect(vm.averagePerWeek == 2)
     }
 
     @Test("Average per week treats less than a week of history as one week")
@@ -92,25 +93,22 @@ struct EventDetailViewModelTests {
 
     @Test("Bar chart buckets by week, oldest first")
     func barChartByWeek() throws {
-        let calendar = Calendar.current
-        // Wednesday and Thursday share a week whether weeks start on Sunday or Monday.
-        let wednesday = Fixed.date(2026, 3, 4, calendar: calendar)
-        let thursday = Fixed.date(2026, 3, 5, calendar: calendar)
-        let earlier = Fixed.date(2026, 2, 11, calendar: calendar)
+        let wednesday = Fixed.date(2026, 3, 4)
+        let thursday = Fixed.date(2026, 3, 5)
+        let earlier = Fixed.date(2026, 2, 11)
         let (vm, _) = try makeVM([thursday, earlier, wednesday])
         vm.chartPeriod = .week
 
         let points = vm.barChartData()
 
         #expect(points.map(\.count) == [1, 2])
-        #expect(points.map(\.label) == [earlier.startOfWeek().weekLabel, wednesday.startOfWeek().weekLabel])
+        #expect(points.map(\.label) == [earlier.startOfWeek(using: Fixed.calendar).weekLabel, wednesday.startOfWeek(using: Fixed.calendar).weekLabel])
     }
 
     @Test("Bar chart buckets by month, oldest first")
     func barChartByMonth() throws {
-        let calendar = Calendar.current
-        let march = [Fixed.date(2026, 3, 4, calendar: calendar), Fixed.date(2026, 3, 28, calendar: calendar)]
-        let february = Fixed.date(2026, 2, 11, calendar: calendar)
+        let march = [Fixed.date(2026, 3, 4), Fixed.date(2026, 3, 28)]
+        let february = Fixed.date(2026, 2, 11)
         let (vm, _) = try makeVM(march + [february])
         vm.chartPeriod = .month
 

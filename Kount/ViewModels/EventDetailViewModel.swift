@@ -16,10 +16,15 @@ final class EventDetailViewModel {
 
     var chartPeriod: ChartPeriod = .week
 
-    init(event: TrackedEvent, modelContext: ModelContext) {
+    private let now: () -> Date
+    private let calendar: Calendar
+
+    init(event: TrackedEvent, modelContext: ModelContext, now: @escaping () -> Date, calendar: Calendar) {
         self.event = event
         self.modelContext = modelContext
         self.store = EventStore(modelContext: modelContext)
+        self.now = now
+        self.calendar = calendar
     }
 
     var sortedOccurrences: [Occurrence] {
@@ -38,7 +43,7 @@ final class EventDetailViewModel {
 
     var averagePerWeek: Double {
         guard let first = firstOccurrence else { return 0 }
-        let weeks = max(1, Date().timeIntervalSince(first) / (7 * 86400))
+        let weeks = max(1, now().timeIntervalSince(first) / (7 * 86400))
         return Double(totalCount) / weeks
     }
 
@@ -63,7 +68,6 @@ final class EventDetailViewModel {
     }
 
     func barChartData() -> [ChartDataPoint] {
-        let calendar = Calendar.current
         let occurrences = event.occurrenceList.sorted { $0.timestamp < $1.timestamp }
         guard !occurrences.isEmpty else { return [] }
 
@@ -91,7 +95,6 @@ final class EventDetailViewModel {
     }
 
     func dailyOccurrenceCounts() -> [Date: Int] {
-        let calendar = Calendar.current
         var buckets: [Date: Int] = [:]
         for occ in event.occurrenceList {
             let day = calendar.startOfDay(for: occ.timestamp)
@@ -124,12 +127,11 @@ final class EventDetailViewModel {
     // MARK: - Streak Calculation
 
     private func computeStreak() -> Int {
-        let calendar = Calendar.current
         let days = Set(event.occurrenceList.map { calendar.startOfDay(for: $0.timestamp) })
             .sorted(by: >)
         guard !days.isEmpty else { return 0 }
 
-        let today = calendar.startOfDay(for: Date())
+        let today = calendar.startOfDay(for: now())
         guard days.first == today || days.first == calendar.date(byAdding: .day, value: -1, to: today) else {
             return 0
         }
@@ -147,7 +149,6 @@ final class EventDetailViewModel {
     }
 
     private func computeLongestStreak() -> Int {
-        let calendar = Calendar.current
         let days = Set(event.occurrenceList.map { calendar.startOfDay(for: $0.timestamp) })
             .sorted()
         guard !days.isEmpty else { return 0 }

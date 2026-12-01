@@ -58,6 +58,10 @@ struct PurchaseManagerTests {
 
         #expect(manager.isPro)
         #expect(manager.purchasedProductIDs == [Self.productID])
+
+        // Leave the simulator's shared Pro flag as it was found.
+        session.clearTransactions()
+        await refresh(manager) { !manager.isPro }
     }
 
     @Test("A refund removes Pro", .enabled(if: StoreKitTestSupport.canBuy, StoreKitTestSupport.skipReason))

@@ -35,14 +35,16 @@ enum Fixed {
         return calendar
     }()
 
-    static func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12, calendar: Calendar = Fixed.calendar) -> Date {
+    /// The fixed "now" for tests: Tuesday 10 March 2026, noon UTC.
+    static let now = date(2026, 3, 10)
+
+    static func date(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }
 }
 
-/// Noon on the day `offset` days from today, in the current calendar.
+/// Noon UTC on the day `offset` days from `Fixed.now`. Never reads the real clock,
+/// so a test cannot change its answer by running across midnight.
 func day(_ offset: Int) -> Date {
-    let calendar = Calendar.current
-    let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
-    return calendar.date(byAdding: .day, value: offset, to: noon)!
+    Fixed.calendar.date(byAdding: .day, value: offset, to: Fixed.now)!
 }
