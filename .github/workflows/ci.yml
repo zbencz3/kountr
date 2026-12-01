@@ -3,12 +3,9 @@ name: CI
 # Build, test, coverage gate and secret scan for every pull request.
 # No secrets are used here, so it is safe for pull requests from forks.
 on:
+  # Every pull request, including documentation-only ones: the checks are required for merging, and a
+  # pull request whose checks never start could not be merged.
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "LICENSE"
-      - "**/LICENSE"
-      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
     inputs:
       ui_tests:
