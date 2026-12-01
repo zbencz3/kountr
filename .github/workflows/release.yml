@@ -25,10 +25,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 env:
   XCODE_APP: /Applications/Xcode_26.6.app
   XCODEGEN_VERSION: 2.44.1
@@ -94,6 +90,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     environment: testflight-internal
+    # One build at a time, and never cancelled halfway through an upload. The group covers this job
+    # only: a run waiting for approval at Gate B must not block the next release.
+    concurrency:
+      group: release-build
+      cancel-in-progress: false
     env:
       BUILD: ${{ needs.plan.outputs.build }}
       ASC_APP_ID: ${{ vars.ASC_APP_ID }}
@@ -101,7 +102,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          fetch-tags: true
           persist-credentials: false
+
+      - name: The plan still holds
+        # This job may have waited behind another release, or been started again with "Re-run jobs".
+        # If the tags have moved since the plan was made, stop instead of building a stale number.
+        run: |
+          # Same date as the plan, so a run that crosses midnight UTC is not mistaken for a stale one.
+          python3 scripts/release/plan.py --repo . --today "${BUILD:0:6}" --floor "$BUILD_NUMBER_FLOOR" \
+            --github-output "$RUNNER_TEMP/plan-now.txt" > /dev/null
+          if ! grep -qx "build=$BUILD" "$RUNNER_TEMP/plan-now.txt"; then
+            echo "::error::The release tags changed after build $BUILD was planned. Start the release again."
+            exit 1
+          fi
 
       - name: Select Xcode
         run: |
@@ -231,9 +246,15 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           # One attempt. If it fails, the train stops and a person looks at the log.
+          set -o pipefail
           API_PRIVATE_KEYS_DIR="$RUNNER_TEMP/private_keys" \
             xcrun altool --upload-app -f "$RUNNER_TEMP/export/Kountr.ipa" -t ios \
-            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log"
+          # altool has been known to print an error and still exit 0.
+          if grep -q -i -E "\*\*\* Error|ERROR ITMS-|Failed to upload|Unable to upload" "$RUNNER_TEMP/upload.log"; then
+            echo "::error::altool reported an error although it exited 0. Check App Store Connect before running again."
+            exit 1
+          fi
 
       - name: Show why the build failed
         if: failure()
@@ -251,7 +272,8 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
-          rm -rf "$RUNNER_TEMP/private_keys" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          rm -rf "$RUNNER_TEMP/private_keys" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" \
+            "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist"
 
       - name: Summary
         run: echo "Uploaded build \`$BUILD\`. Apple now processes it, which usually takes a few minutes." >> "$GITHUB_STEP_SUMMARY"
@@ -347,7 +369,9 @@ jobs:
           printf '%s' "$ASC_PRIVATE_KEY_BASE64" | base64 --decode > "$ASC_KEY_PATH"
           echo "ASC_KEY_PATH=$ASC_KEY_PATH" >> "$GITHUB_ENV"
       - name: Add the build to the external group
-        run: python3 scripts/release/asc.py add-to-group --build "$BUILD" --group "$GROUP" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          set -o pipefail
+          python3 scripts/release/asc.py add-to-group --build "$BUILD" --group "$GROUP" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove the key
         if: always()
         run: rm -f "$ASC_KEY_PATH"
@@ -355,7 +379,8 @@ jobs:
   report:
     name: Open an issue when the train stops
     needs: [plan, build, tag, notes, external]
-    if: failure()
+    # cancelled() as well: a job that runs into its time limit may be reported as cancelled.
+    if: failure() || cancelled()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -370,13 +395,22 @@ jobs:
     steps:
       - name: Open the issue
         run: |
+          # A job with no steps never started: that is the owner rejecting Gate B (or letting the
+          # approval expire), or a job cancelled while queued. Those are decisions, not failures.
           failed="$(gh api "repos/$REPO/actions/runs/$RUN_ID/jobs" --paginate \
-            --jq '.jobs[] | select(.conclusion == "failure") | "- **\(.name)**, step: \([.steps[] | select(.conclusion == "failure") | .name] | join(", "))"')"
+            --jq '.jobs[]
+              | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out")
+              | select((.steps | length) > 0)
+              | "- **\(.name)** (\(.conclusion)), step: \([.steps[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | .name] | join(", "))"')"
+          if [ -z "$failed" ]; then
+            echo "No job failed while running (an approval was rejected or the run was cancelled). No issue opened."
+            exit 0
+          fi
           {
             echo "The release run for \`${TAG:-an unplanned build}\` stopped. Nothing was retried."
             echo
-            echo "Failed:"
-            echo "${failed:-- (no failed job reported; open the run)}"
+            echo "Stopped at:"
+            echo "$failed"
             echo
             echo "Log: $RUN_URL"
             echo

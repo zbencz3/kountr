@@ -23,12 +23,11 @@ TAG = re.compile(r"^v(?P<version>\d+(?:\.\d+){1,2})-build(?P<build>\d{8})$")
 MARKETING = re.compile(r"^\s*MARKETING_VERSION:\s*[\"']?(\d+(?:\.\d+){1,2})[\"']?\s*$", re.MULTILINE)
 MERGE_SUBJECT = re.compile(r"^Merge pull request #(\d+) from \S+$")
 SQUASH_SUBJECT = re.compile(r"^(?P<title>.+) \(#(?P<number>\d+)\)$")
-CONVENTIONAL = re.compile(r"^(feat|fix|refactor|chore|docs|test)(\([^)]*\))?!?:\s*", re.IGNORECASE)
+CONVENTIONAL = re.compile(r"^(feat|fix|refactor|chore|docs|test|perf|ci|build|style|revert)(\([^)]*\))?!?:\s*", re.IGNORECASE)
 
 MAX_NOTE_LINES = 20
+# 20 lines of 140 characters stay well inside the 4000 characters App Store Connect allows.
 MAX_LINE_LENGTH = 140
-# App Store Connect allows 4000 characters for "What to Test".
-MAX_NOTES_LENGTH = 3500
 FEEDBACK_LINE = "Found a problem? Report it at https://github.com/zbencz3/kountr/issues/new/choose"
 
 
@@ -81,11 +80,14 @@ def clean_line(text: str) -> str:
     data: control and invisible characters are dropped, the text is reduced to plain ASCII (App Store
     Connect rejects some typographic characters with a bare 409), and the length is capped.
     """
+    text = re.sub(r"\s", " ", text)  # line breaks and tabs become spaces before control characters go
     text = unicodedata.normalize("NFKD", text)
     text = "".join(ch for ch in text if unicodedata.category(ch)[0] not in ("C", "M"))
     text = text.encode("ascii", "ignore").decode("ascii")
-    text = re.sub(r"<[^>]*>", "", text)
-    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"<!--.*?(-->|$)", "", text)
+    text = re.sub(r"</?[A-Za-z][^>]*>", "", text)  # tags, but not "a < b and c > d"
+    text = re.sub(r"(https?://|www\.)\S+", "", text)
+    text = text.replace("`", "")
     text = re.sub(r"\s+", " ", text).strip()
     text = CONVENTIONAL.sub("", text)
     if len(text) > MAX_LINE_LENGTH:
@@ -97,7 +99,8 @@ def pull_request_titles(log: list[tuple[str, str]]) -> list[str]:
     """Titles of merged pull requests from (subject, body) pairs of first-parent commits, oldest first.
 
     A merge commit carries the title on the first line of its body; a squash merge carries it in the
-    subject, followed by the pull request number. Commits pushed straight to main are ignored.
+    subject, followed by the pull request number. Commits pushed straight to main, and pull requests
+    merged by rebase (which leave no such commit), are not listed.
     """
     titles = []
     for subject, body in log:
@@ -118,17 +121,14 @@ def draft_notes(titles: list[str], version: str, build: int) -> str:
     lines = [f"Kountr {version} (build {build})", ""]
     if titles:
         lines.append("Changes in this build:")
-        shown = titles[:MAX_NOTE_LINES]
+        shown = titles[-MAX_NOTE_LINES:]  # the newest ones
         lines.extend(f"- {title}" for title in shown)
         if len(titles) > len(shown):
-            lines.append(f"- and {len(titles) - len(shown)} more")
+            lines.append(f"- and {len(titles) - len(shown)} earlier changes")
     else:
         lines.append("No user-visible changes were recorded for this build.")
     lines.extend(["", FEEDBACK_LINE])
-    notes = "\n".join(lines)
-    if len(notes) > MAX_NOTES_LENGTH:
-        notes = notes[: MAX_NOTES_LENGTH - len(FEEDBACK_LINE) - 6].rstrip() + "\n...\n\n" + FEEDBACK_LINE
-    return notes
+    return "\n".join(lines)
 
 
 def git(repo: Path, *args: str) -> str:

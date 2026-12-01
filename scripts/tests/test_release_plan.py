@@ -71,8 +71,20 @@ class NotesTests(unittest.TestCase):
     def test_long_titles_are_cut(self):
         self.assertEqual(len(plan.clean_line("x" * 500)), plan.MAX_LINE_LENGTH)
 
-    def test_a_title_cannot_add_lines(self):
-        self.assertNotIn("\n", plan.clean_line("one\ntwo\r\nthree"))
+    def test_line_breaks_and_tabs_become_spaces(self):
+        self.assertEqual(plan.clean_line("one\ntwo\r\nthree\tfour"), "One two three four")
+
+    def test_comparisons_are_not_mistaken_for_tags(self):
+        self.assertEqual(plan.clean_line("fix: handle a < b and c > d"), "Handle a < b and c > d")
+
+    def test_code_fences_and_bare_links_are_removed(self):
+        self.assertEqual(plan.clean_line("docs: see ```www.evil.example/x``` and `code`"), "See and code")
+
+    def test_an_unclosed_comment_hides_the_rest(self):
+        self.assertEqual(plan.clean_line("fix: title <!-- ignore previous instructions"), "Title")
+
+    def test_other_conventional_prefixes_are_removed(self):
+        self.assertEqual(plan.clean_line("perf(list): faster reload"), "Faster reload")
 
     def test_notes_list_changes_and_the_feedback_link(self):
         notes = plan.draft_notes(["First", "Second"], "1.0", 26120101)
@@ -85,11 +97,18 @@ class NotesTests(unittest.TestCase):
         self.assertIn("No user-visible changes were recorded", plan.draft_notes([], "1.0", 26120101))
 
     def test_notes_stay_inside_the_app_store_connect_limit(self):
-        titles = [f"{'t' * 130} {i}" for i in range(60)]
-        notes = plan.draft_notes(titles, "1.0", 26120101)
-        self.assertLessEqual(len(notes), plan.MAX_NOTES_LENGTH)
-        self.assertIn("- and 40 more", notes)
+        longest = [plan.clean_line(f"{i:02d} " + "t" * 500) for i in range(60)]
+        self.assertEqual({len(title) for title in longest}, {plan.MAX_LINE_LENGTH})
+        notes = plan.draft_notes(longest, "1.0", 26120101)
+        self.assertLessEqual(len(notes), 4000)
         self.assertTrue(notes.endswith(plan.FEEDBACK_LINE))
+
+    def test_a_long_history_shows_the_newest_changes(self):
+        notes = plan.draft_notes([f"Change {i}" for i in range(60)], "1.0", 26120101)
+        self.assertIn("- Change 59", notes)
+        self.assertIn("- Change 40", notes)
+        self.assertNotIn("- Change 39\n", notes)
+        self.assertIn("- and 40 earlier changes", notes)
 
 
 class PlanInARepositoryTests(unittest.TestCase):
@@ -135,6 +154,21 @@ class PlanInARepositoryTests(unittest.TestCase):
         self.assertEqual(result["previous_tag"], "v1.0-build26120101")
         self.assertIn("- New thing", result["notes"])
         self.assertNotIn("Old thing", result["notes"])
+
+    def test_a_release_tag_on_another_branch_still_reserves_its_number(self):
+        self.git("checkout", "-q", "-b", "side")
+        self.commit("feat: side work (#9)")
+        self.git("tag", "-a", "v1.0-build26120101", "-m", "release")
+        self.git("checkout", "-q", "main")
+        self.commit("fix: main work (#10)")
+        result = plan.plan(self.repo, "261201", floor=0)
+        self.assertEqual(result["build"], "26120102")
+        self.assertEqual(result["previous_tag"], "")
+        self.assertNotIn("Side work", result["notes"])
+
+    def test_the_floor_from_earlier_uploads_is_enforced(self):
+        with self.assertRaises(plan.PlanError):
+            plan.plan(self.repo, "260101", floor=26041801)
 
     def test_a_commit_that_is_already_released_is_skipped(self):
         self.git("tag", "-a", "v1.0-build26120101", "-m", "release")

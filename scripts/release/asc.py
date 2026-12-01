@@ -11,8 +11,9 @@ Credentials come from the environment and are never printed:
     ASC_KEY_PATH                path to the .p8 private key
     ASC_APP_ID                  the app's numeric App Store Connect id
 
-An error from Apple is shown in full: status, code, title and detail. Nothing is retried except the
-read-only polling in wait-for-build; a failed write stops the release.
+An error from Apple is shown in full: status, code, title, detail, source and meta. A failed call stops
+the release. The one exception is wait-for-build, which only reads: it keeps polling through a network
+error, a 429 or a 5xx until its timeout.
 """
 from __future__ import annotations
 
@@ -37,6 +38,20 @@ class AscError(Exception):
     """An App Store Connect call failed, or its answer means the release must stop."""
 
 
+class AscUnavailable(AscError):
+    """The API could not be reached or answered 429 or 5xx. Safe to try again for a read."""
+
+
+# What buildBetaDetail.externalBuildState may be once a build is on its way to external testers.
+EXTERNAL_STATES_ON_TRACK = {
+    "WAITING_FOR_BETA_REVIEW",
+    "IN_BETA_REVIEW",
+    "BETA_APPROVED",
+    "READY_FOR_BETA_TESTING",
+    "IN_BETA_TESTING",
+}
+
+
 def b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
 
@@ -57,12 +72,15 @@ def der_to_raw(der: bytes) -> bytes:
         length, position = read_length(position + 1)
         return int.from_bytes(der[position : position + length], "big"), position + length
 
-    if not der or der[0] != 0x30:
-        raise AscError("unexpected signature format from openssl")
-    _, position = read_length(1)
-    r, position = read_integer(position)
-    s, _ = read_integer(position)
-    return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    try:
+        if der[0] != 0x30:
+            raise AscError("unexpected signature format from openssl")
+        _, position = read_length(1)
+        r, position = read_integer(position)
+        s, _ = read_integer(position)
+        return r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    except (IndexError, OverflowError) as error:
+        raise AscError("unexpected signature format from openssl") from error
 
 
 def sign_with_openssl(key_path: str, message: bytes) -> bytes:
@@ -90,9 +108,15 @@ def describe_error(status: int, body: bytes) -> str:
         errors = []
     if not errors:
         return f"HTTP {status}: {body.decode(errors='replace')}"
-    return "; ".join(
-        f"HTTP {e.get('status', status)} {e.get('code', '')}: {e.get('title', '')} - {e.get('detail', '')}" for e in errors
-    )
+    described = []
+    for e in errors:
+        text = f"HTTP {e.get('status', status)} {e.get('code', '')}: {e.get('title', '')} - {e.get('detail', '')}"
+        # A 409 often names the real cause only in source or meta (for example meta.associatedErrors).
+        extra = {key: e[key] for key in ("source", "meta") if e.get(key)}
+        if extra:
+            text += f" {json.dumps(extra, sort_keys=True)}"
+        described.append(text)
+    return "; ".join(described)
 
 
 class Client:
@@ -111,6 +135,8 @@ class Client:
                 return response.status, response.read()
         except urllib.error.HTTPError as error:
             return error.code, error.read()
+        except OSError as error:  # URLError, timeouts, connection resets
+            raise AscUnavailable(f"{method} {url.split('?')[0]} could not be reached: {error}") from error
 
     def call(self, method: str, path: str, query: dict[str, str] | None = None, payload: Any = None) -> tuple[int, Any]:
         url = f"{API}{path}"
@@ -122,6 +148,8 @@ class Client:
             headers["Content-Type"] = "application/json"
             body = json.dumps(payload).encode()
         status, raw = self._transport(method, url, headers, body)
+        if status == 429 or status >= 500:
+            raise AscUnavailable(f"{method} {path} failed: {describe_error(status, raw)}")
         if status >= 400:
             raise AscError(f"{method} {path} failed: {describe_error(status, raw)}")
         return status, (json.loads(raw) if raw else None)
@@ -157,7 +185,10 @@ class Client:
         waited = 0
         state = "not visible yet"
         while True:
-            found = self.find_build(build)
+            try:
+                found = self.find_build(build)
+            except AscUnavailable as error:
+                found, state = None, str(error)
             if found:
                 state = found["attributes"].get("processingState", "UNKNOWN")
                 if state == "VALID":
@@ -230,9 +261,14 @@ class Client:
             "GET", f"/v1/builds/{build_id}/buildBetaDetail", {"fields[buildBetaDetails]": "externalBuildState"}
         )
         state = (answer or {}).get("data", {}).get("attributes", {}).get("externalBuildState", "UNKNOWN")
-        if state != "READY_FOR_BETA_SUBMISSION":
+        if state in EXTERNAL_STATES_ON_TRACK:
             # Later builds of an approved version often need no new review; Apple decides.
-            return f"added (no review submitted: external state is {state})"
+            return f"added (no review needed: external state is {state})"
+        if state != "READY_FOR_BETA_SUBMISSION":
+            raise AscError(
+                f"build {build} was added to {group_name!r} but cannot go to external testers: "
+                f"its external state is {state}. Check the build in App Store Connect."
+            )
         self.call(
             "POST",
             "/v1/betaAppReviewSubmissions",

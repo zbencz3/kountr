@@ -45,8 +45,9 @@ class TokenTests(unittest.TestCase):
         self.assertEqual(raw, r.to_bytes(32, "big") + s.to_bytes(32, "big"))
 
     def test_garbage_from_openssl_is_an_error(self):
-        with self.assertRaises(asc.AscError):
-            asc.der_to_raw(b"not a signature")
+        for garbage in (b"", b"not a signature", b"\x30\x06\x02\x01\x01\x02", b"\x30\x44\x02\x20"):
+            with self.assertRaises(asc.AscError):
+                asc.der_to_raw(garbage)
 
     @unittest.skipUnless(shutil.which("openssl"), "openssl not installed")
     def test_a_token_signed_with_openssl_verifies_against_the_public_key(self):
@@ -98,6 +99,14 @@ class ErrorTests(unittest.TestCase):
         self.assertIn("FORBIDDEN_ERROR", str(raised.exception))
         self.assertIn("This key cannot read builds.", str(raised.exception))
 
+    def test_source_and_meta_are_part_of_the_error(self):
+        body = json.dumps({"errors": [{"status": "409", "code": "STATE_ERROR", "title": "t", "detail": "d",
+                                       "source": {"pointer": "/data/attributes/whatsNew"},
+                                       "meta": {"associatedErrors": {"x": [{"code": "REAL_CAUSE"}]}}}]}).encode()
+        message = asc.describe_error(409, body)
+        self.assertIn("REAL_CAUSE", message)
+        self.assertIn("/data/attributes/whatsNew", message)
+
     def test_a_non_json_error_body_is_kept(self):
         self.assertEqual(asc.describe_error(502, b"Bad Gateway"), "HTTP 502: Bad Gateway")
 
@@ -130,6 +139,34 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(asc.AscError) as raised:
             api.wait_for_build("26120101", timeout=300, interval=30, sleep=lambda _: None)
         self.assertIn("INVALID", str(raised.exception))
+
+    def test_waiting_continues_through_an_outage(self):
+        down = {"errors": [{"status": "503", "code": "SERVICE_UNAVAILABLE", "title": "Down", "detail": "Try later"}]}
+        api, _ = client([
+            ("GET", "/v1/builds", 503, down),
+            ("GET", "/v1/builds", 429, {"errors": [{"status": "429", "code": "RATE_LIMIT_EXCEEDED", "title": "Slow down", "detail": ""}]}),
+            ("GET", "/v1/builds", 200, {"data": [build("VALID")]}),
+        ])
+        self.assertEqual(api.wait_for_build("26120101", timeout=300, interval=30, sleep=lambda _: None), "B1")
+
+    def test_an_outage_that_outlasts_the_timeout_is_named(self):
+        down = {"errors": [{"status": "503", "code": "SERVICE_UNAVAILABLE", "title": "Down", "detail": "Try later"}]}
+        api, _ = client([("GET", "/v1/builds", 503, down)] * 3)
+        with self.assertRaises(asc.AscError) as raised:
+            api.wait_for_build("26120101", timeout=60, interval=30, sleep=lambda _: None)
+        self.assertIn("SERVICE_UNAVAILABLE", str(raised.exception))
+
+    def test_a_refused_read_while_waiting_stops_at_once(self):
+        denied = {"errors": [{"status": "403", "code": "FORBIDDEN_ERROR", "title": "Forbidden", "detail": "No access"}]}
+        api, transport = client([("GET", "/v1/builds", 403, denied)])
+        with self.assertRaises(asc.AscError):
+            api.wait_for_build("26120101", timeout=300, interval=30, sleep=lambda _: None)
+        self.assertEqual(len(transport.calls), 1)
+
+    def test_an_outage_stops_a_write(self):
+        api, _ = client([("GET", "/v1/builds", 503, None)])
+        with self.assertRaises(asc.AscUnavailable):
+            api.assert_new_build("26120101")
 
     def test_waiting_gives_up_after_the_timeout(self):
         api, _ = client([("GET", "/v1/builds", 200, {"data": [build("PROCESSING")]})] * 3)
@@ -188,6 +225,14 @@ class GroupTests(unittest.TestCase):
         self.assertIn("BETA_APPROVED", api.add_to_group("26120101", "External Testers", True))
         self.assertNotIn("POST", [call[0] for call in transport.calls[3:]])
 
+    def test_a_build_that_cannot_reach_external_testers_fails(self):
+        for state in ("BETA_REJECTED", "MISSING_EXPORT_COMPLIANCE", "PROCESSING_EXCEPTION", "EXPIRED", "UNKNOWN"):
+            api, transport = client(self.answers(state))
+            with self.assertRaises(asc.AscError) as raised:
+                api.add_to_group("26120101", "External Testers", True)
+            self.assertIn(state, str(raised.exception))
+            self.assertNotIn("betaAppReviewSubmissions", transport.calls[-1][1])
+
     def test_the_group_name_must_match_exactly_one_group(self):
         other = {"id": "G2", "attributes": {"name": "External Testers 2", "isInternalGroup": False}}
         api, _ = client([("GET", "/v1/builds?", 200, {"data": [build()]}), ("GET", "/v1/betaGroups", 200, {"data": [other]})])
@@ -197,6 +242,18 @@ class GroupTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def test_a_failed_call_makes_the_command_exit_1(self):
+        import contextlib
+        import io
+        import os
+        from unittest import mock
+
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {}, clear=True), contextlib.redirect_stdout(output):
+            code = asc.main(["assert-new-build", "--build", "26120101"])
+        self.assertEqual(code, 1)
+        self.assertIn("::error::missing environment variables", output.getvalue())
+
     def test_missing_credentials_are_named_and_nothing_is_called(self):
         import os
         from unittest import mock

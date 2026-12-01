@@ -33,7 +33,10 @@ flowchart LR
    review.
 
 If any step fails, the run stops, nothing is retried, and an issue is opened with the failed step and a
-link to the log.
+link to the log. Rejecting the approval at Gate B is a decision, not a failure: it opens no issue.
+
+Only one build runs at a time, and a build is never cancelled halfway. A run that is waiting at Gate B
+does not hold up the next release.
 
 ## Who holds what
 
@@ -122,9 +125,10 @@ base64 -i "$HOME/Library/MobileDevice/Provisioning Profiles/kountr-auto.mobilepr
 base64 -i "$HOME/Library/MobileDevice/Provisioning Profiles/kountr-widget-auto.mobileprovision" | gh secret set WIDGET_PROFILE_BASE64 --env testflight-internal --repo zbencz3/kountr
 ```
 
-Delete the `.p12` afterwards. The workflow checks the profile names against the ones in
-`scripts/release/ExportOptions.plist` and prints each profile's expiry date. Profiles and the certificate
-expire yearly; replace the secrets when they are renewed.
+Delete the `.p12` afterwards. The workflow checks each profile's name against `APP_PROFILE_NAME` and
+`WIDGET_PROFILE_NAME` at the top of `release.yml` and prints its expiry date. The same two names are in
+`scripts/release/ExportOptions.plist`; change both places together. Profiles and the certificate expire
+yearly; replace the secrets when they are renewed.
 
 ### 4. Repository variables
 
@@ -162,7 +166,10 @@ The opened issue names the failed step. Then:
 - **Failed in or after the upload:** check App Store Connect for the build first. If it is there, the next
   run would pick the same number on the same day and stop at the "not in App Store Connect yet" check by
   design; push the tag by hand (`git tag -a v<version>-build<number> <sha>` and `git push origin <tag>`)
-  so the plan moves on.
+  so the plan moves on. That commit is then treated as released, so set its tester notes and add it to
+  the external group by hand in App Store Connect.
+- **Do not use "Re-run jobs" on a release run.** Start a new run instead. A re-run reuses the old plan;
+  the build job notices when the tags have moved and stops, but a new run is always the clean way.
 - **Apple rejected the build during processing:** the reason is in Apple's email, not in the API.
 
 To stop all releases: Actions → Release → "Disable workflow", or revoke the CI key in App Store Connect.
