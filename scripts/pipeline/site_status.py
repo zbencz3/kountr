@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -26,6 +27,9 @@ import sanitize  # noqa: E402
 
 AGENT_FILE = ".github/workflows/gate-a.yml"
 RELEASE_NAME = "Release"
+RELEASE_TAG = re.compile(r"^refs/tags/(v\d+(?:\.\d+){1,2}-build(\d{8}))$")  # as written by the release workflow
+# What a tester can notice. A change to the pipeline, the docs or the tests gives testers nothing new.
+APP_PATHS = ("Kount/", "KountWidget/", "Shared/", "project.yml")
 OWN_FILE = ".github/workflows/pages.yml"  # this workflow's own runs say nothing about the pipeline
 ACTIVE = ("queued", "in_progress", "requested", "pending")
 RUN_FIELDS = ("id", "name", "display_title", "path", "status", "conclusion", "run_started_at", "created_at", "html_url", "head_branch", "event")
@@ -79,6 +83,22 @@ def in_flight(runs: list[dict]) -> bool:
     return any(run.get("status") in ACTIVE and run.get("path") != OWN_FILE for run in runs)
 
 
+def unreleased(fetch) -> dict | None:
+    """What main has that the newest released build does not: {"tag", "commits", "app_changed"}.
+
+    None when nothing was ever released. `app_changed` says whether any of it is in the app itself.
+    """
+    tags = [match for ref in fetch("git/matching-refs/tags/v") if (match := RELEASE_TAG.match(ref.get("ref", "")))]
+    if not tags:
+        return None
+    tag = max(tags, key=lambda match: int(match.group(2))).group(1)
+    compared = fetch(f"compare/{tag}...main")
+    files = [item.get("filename", "") for item in compared.get("files") or []]
+    # GitHub lists at most 300 files; a comparison that long is treated as touching the app.
+    app_changed = len(files) >= 300 or any(name.startswith(APP_PATHS) for name in files)
+    return {"tag": tag, "commits": int(compared.get("ahead_by", 0)), "app_changed": app_changed}
+
+
 def build(fetch, now: datetime) -> dict:
     """`fetch(path)` returns the parsed JSON of one GitHub API call."""
     runs = [run for run in fetch("actions/runs?per_page=40")["workflow_runs"] if run.get("path") != OWN_FILE]
@@ -116,6 +136,7 @@ def main() -> int:
         return json.loads(result.stdout)
 
     status = build(fetch, datetime.now(timezone.utc))
+    status["unreleased"] = unreleased(fetch)  # for the page's "ready to release" note
     args.out.write_text(json.dumps(status, separators=(",", ":")) + "\n")
     moving = in_flight(status["runs"])
     if args.github_output:

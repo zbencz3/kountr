@@ -263,6 +263,26 @@ export function lastAgentRun(runs) {
   return run ? { issue: issueNumber(run), state: stateOf(run), url: run.html_url, at: run.run_started_at ?? run.created_at } : null;
 }
 
+// Where the owner starts a release: GitHub's own page for the workflow, behind the owner's login.
+export const RELEASE_START = "https://github.com/zbencz3/kountr/actions/workflows/release.yml";
+
+/**
+ * A release worth starting: main has changes in the app that the newest build does not, and no release
+ * is under way. { tag, build }, or null.
+ */
+export function releaseOffer({ unreleased, runs }) {
+  if (!unreleased?.app_changed || !(unreleased.commits > 0)) return null;
+  const release = latestRun(runs, RELEASE_WORKFLOW);
+  if (release && release.status !== "completed") return null;
+  return { tag: unreleased.tag, build: (String(unreleased.tag).match(/build(\d+)$/) ?? [])[1] ?? "" };
+}
+
+/** Show the offer on the release step, unless that step is busy telling an issue's story. */
+export function withReleaseOffer(live, offer) {
+  if (!offer || live.release?.current || live.release?.ahead) return live;
+  return { ...live, release: { state: "waiting", short: "ready to release", label: `main has changes testers do not have yet (last build ${offer.build})`, url: RELEASE_START } };
+}
+
 /** What the page draws: each node's own state, re-read for one issue in flight when there is one. */
 export function deriveCanvas(data) {
   const focus = findFocus(data);

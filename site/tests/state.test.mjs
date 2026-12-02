@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, FLOW, FREEZE_JOB, RELEASE_JOBS, agentStates, combine, countLabelled, deriveCanvas, deriveLive, TURN_JOB, agentRunToShow, canvasFor, findFocus, followIssue, inFlight, lastAgentRun, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, openCounts, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -492,4 +492,31 @@ test("the turn job counts as Gate A and is named as in the workflow", () => {
 test("a queued issue's text fits a node", async () => {
   const many = Array.from({ length: 12 }, (_, index) => queuedAt(40 + index, "x", `2026-12-02T10:${String(index).padStart(2, "0")}:00Z`));
   for (const row of inFlight({ runs: [], agentJobs: [], issues: many })) assert.ok(row.short.length <= 22, row.short);
+});
+
+test("a release is offered when main has app changes the newest build lacks, and none is under way", () => {
+  const ahead = { tag: "v1.0-build26120101", commits: 5, app_changed: true };
+  assert.deepEqual(releaseOffer({ unreleased: ahead, runs: [] }), { tag: "v1.0-build26120101", build: "26120101" });
+  assert.equal(releaseOffer({ unreleased: { ...ahead, app_changed: false }, runs: [] }), null);
+  assert.equal(releaseOffer({ unreleased: { ...ahead, commits: 0 }, runs: [] }), null);
+  assert.equal(releaseOffer({ unreleased: null, runs: [] }), null);
+  assert.equal(releaseOffer({ runs: [] }), null);
+  // Not while a release is running or waiting at Gate B; again after it finished.
+  assert.equal(releaseOffer({ unreleased: ahead, runs: [run("Release", "in_progress", null, "2026-12-02T10:00:00Z")] }), null);
+  assert.equal(releaseOffer({ unreleased: ahead, runs: [run("Release", "waiting", null, "2026-12-02T10:00:00Z")] }), null);
+  assert.notEqual(releaseOffer({ unreleased: ahead, runs: [run("Release", "completed", "success", "2026-12-02T10:00:00Z")] }), null);
+});
+
+test("the offer shows on the release step, except while that step is part of an issue's story", async () => {
+  const offer = { tag: "v1.0-build26120101", build: "26120101" };
+  const idle = withReleaseOffer({ release: { state: "passed", short: "passed" } }, offer);
+  assert.deepEqual([idle.release.state, idle.release.short, idle.release.url], ["waiting", "ready to release", RELEASE_START]);
+  const ahead = { release: { state: "idle", short: "up next", ahead: true } };
+  assert.equal(withReleaseOffer(ahead, offer), ahead);
+  const none = { release: { state: "passed", short: "passed" } };
+  assert.equal(withReleaseOffer(none, null), none);
+  const { NODES } = await import("../pipeline.js");
+  assert.ok(idle.release.short.length <= 22);
+  assert.ok(NODES.find((node) => node.id === "release").links.some((link) => link.href === RELEASE_START));
+  assert.ok(readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").includes("workflow_dispatch:"));
 });

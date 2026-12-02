@@ -112,6 +112,44 @@ class QueueTests(unittest.TestCase):
         self.assertIsNone(site_status.agent_run_to_show([run(1, "CI", "in_progress")]))
 
 
+class UnreleasedTests(unittest.TestCase):
+    """What main has that testers do not: the page offers a release only when the app itself changed."""
+
+    def fetch(self, refs, files, ahead=4):
+        def fetch(path):
+            if path == "git/matching-refs/tags/v":
+                return [{"ref": ref} for ref in refs]
+            self.assertEqual(path, "compare/v1.0-build26120102...main")
+            return {"ahead_by": ahead, "files": [{"filename": name} for name in files]}
+        return fetch
+
+    REFS = ["refs/tags/v1.0-build26120101", "refs/tags/v1.0-build26120102", "refs/tags/v0.9-build26110109",
+            "refs/tags/vnext", "refs/tags/v1.0-build2612010"]
+
+    def test_the_newest_build_is_compared_with_main(self):
+        result = site_status.unreleased(self.fetch(self.REFS, ["Kount/Views/Components/EmptyStateView.swift", "docs/release.md"]))
+        self.assertEqual(result, {"tag": "v1.0-build26120102", "commits": 4, "app_changed": True})
+
+    def test_pipeline_docs_and_test_changes_give_testers_nothing_new(self):
+        quiet = ["site/app.js", ".github/workflows/ci.yml", "scripts/pipeline/verify.sh", "docs/product/product.md", "KountTests/WhatsNewTests.swift", "README.md"]
+        self.assertFalse(site_status.unreleased(self.fetch(self.REFS, quiet))["app_changed"])
+        for path in ("Kount/Resources/WhatsNew.json", "KountWidget/KountWidget.swift", "Shared/Models/TrackedEvent.swift", "project.yml"):
+            self.assertTrue(site_status.unreleased(self.fetch(self.REFS, [path]))["app_changed"], path)
+
+    def test_a_comparison_too_long_to_list_counts_as_an_app_change(self):
+        self.assertTrue(site_status.unreleased(self.fetch(self.REFS, ["docs/x.md"] * 300))["app_changed"])
+
+    def test_no_release_yet_means_nothing_to_compare(self):
+        self.assertIsNone(site_status.unreleased(lambda path: []))
+        self.assertIsNone(site_status.unreleased(lambda path: [{"ref": "refs/tags/vnext"}]))
+
+    def test_the_tag_pattern_is_the_release_workflow_s(self):
+        sys.path.insert(0, str(ROOT / "scripts" / "release"))
+        import plan
+        for tag in ("v1.0-build26120101", "v1.2.3-build26120101", "v1-build26120101", "v1.0-build2612010"):
+            self.assertEqual(bool(plan.TAG.match(tag)), bool(site_status.RELEASE_TAG.match(f"refs/tags/{tag}")), tag)
+
+
 class PageContractTests(unittest.TestCase):
     """The file's shape is what site/state.js reads; the names must stay in step."""
 
