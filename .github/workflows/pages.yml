@@ -129,7 +129,8 @@ jobs:
   again:
     name: Look again in a minute while a run is moving
     needs: [status, deploy]
-    if: needs.status.outputs.in_flight == 'true'
+    # Also after a publish that failed: GitHub's Pages service has off moments, and the next round repairs it.
+    if: always() && needs.status.outputs.in_flight == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
