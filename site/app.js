@@ -210,6 +210,15 @@ async function get(path) {
   return response.json();
 }
 
+const KEPT = "kountr-pipeline-status"; // the last good answer, kept in this browser only
+const clock = (time) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function show(data) {
+  ({ live, focus } = deriveCanvas(data));
+  if (focus) selected = focus.node;
+  drawRuns(data.runs);
+}
+
 async function refresh() {
   const stamp = document.getElementById("stamp");
   const problem = document.getElementById("problem");
@@ -224,15 +233,21 @@ async function refresh() {
       jobsOf(latestRun(runs, RELEASE_WORKFLOW)),
       jobsOf(latestRun(runs, AGENT_WORKFLOW)),
     ]);
-    ({ live, focus } = deriveCanvas({ runs, releaseJobs, agentJobs, issues }));
-    if (focus) selected = focus.node;
-    drawRuns(runs);
+    show({ runs, releaseJobs, agentJobs, issues });
     problem.hidden = true;
-    stamp.textContent = `live from GitHub · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+    stamp.textContent = `live from GitHub · ${clock(Date.now())}`;
+    try { localStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), runs, releaseJobs, agentJobs, issues })); } catch { /* storage is full or off */ }
   } catch (error) {
+    // GitHub refused (usually the hourly limit for anonymous requests): show the last answer this browser got, and say how old it is.
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(KEPT)); } catch { /* nothing kept, or storage is off */ }
+    if (kept) show(kept);
+    document.getElementById("problem-text").textContent = kept
+      ? `GitHub would not answer just now, so this is the status from ${clock(kept.at)}. It allows a limited number of anonymous requests per hour; the page tries again by itself.`
+      : "Live status could not be loaded, so the canvas shows only which steps exist. GitHub allows a limited number of anonymous requests per hour; try again later.";
     document.getElementById("problem-detail").textContent = String(error.message ?? error);
     problem.hidden = false;
-    stamp.textContent = "live status unavailable";
+    stamp.textContent = kept ? `status from ${clock(kept.at)}` : "live status unavailable";
   }
   drawNow();
   drawCanvas();
