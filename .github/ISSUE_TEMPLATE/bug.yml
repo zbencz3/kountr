@@ -58,7 +58,8 @@ body:
         - Widget or Live Activity
         - Shortcuts
         - Import or export
-        - Settings or app lock
+        - Settings
+        - App lock (Face ID)
         - Pro purchase
         - iCloud sync
         - Not sure

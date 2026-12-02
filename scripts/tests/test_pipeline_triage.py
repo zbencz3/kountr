@@ -313,5 +313,58 @@ class UpsertCommentTests(unittest.TestCase):
         self.assertIsNone(upsert_comment.find_own(comments[:2], marker))
 
 
+
+class FormWordsTests(unittest.TestCase):
+    """The forms' own words must not trip the protected-word rule.
+
+    Issue 36 (a haptics switch in Settings) was handed to a person because the form's option read
+    "Settings or app lock", and because the request said it was "not a Pro feature".
+    """
+
+    FORMS = Path(__file__).resolve().parents[2] / ".github" / "ISSUE_TEMPLATE"
+    # Choosing one of these is a reason to involve a person; every other choice is not.
+    FOR_A_PERSON = {"Pro purchase": "purchases", "iCloud sync": "sync and data models",
+                    "App lock (Face ID)": "app lock", "Part of Kountr Pro": "purchases"}
+
+    def choices(self):
+        found = []
+        for form in sorted(self.FORMS.glob("*.yml")):
+            if form.name == "config.yml":
+                continue
+            lines = form.read_text().splitlines()
+            for index, line in enumerate(lines):
+                if line.strip() == "options:":
+                    for option in lines[index + 1:]:
+                        if not option.startswith("        - "):
+                            break
+                        found.append((form.name, option[len("        - "):].strip().strip('"')))
+        return found
+
+    def test_only_the_choices_that_name_a_protected_area_match(self):
+        choices = self.choices()
+        self.assertGreater(len(choices), 20)
+        for form, choice in choices:
+            matched = triage.protected_matches({"title": "A small request", "body": f"### Which part of the app?\n\n{choice}"})
+            expected = [self.FOR_A_PERSON[choice]] if choice in self.FOR_A_PERSON else []
+            self.assertEqual(matched, expected, f"{form}: {choice!r}")
+        self.assertLessEqual(set(self.FOR_A_PERSON), {choice for _, choice in choices})
+
+    def test_the_form_s_questions_and_hints_match_nothing(self):
+        for form in sorted(self.FORMS.glob("*.yml")):
+            if form.name == "config.yml":
+                continue
+            for line in form.read_text().splitlines():
+                stripped = line.strip()
+                if stripped.startswith(("label:", "title:")):
+                    text = stripped.split(":", 1)[1].strip().strip('"')
+                    self.assertEqual(triage.protected_matches({"title": text, "body": ""}), [], f"{form.name}: {text!r}")
+
+    def test_saying_a_feature_is_free_is_not_a_purchase_request(self):
+        body = "### Who gets it?\n\nFree for everyone\n\n### Which part of the app?\n\nSettings"
+        self.assertEqual(triage.protected_matches({"title": "Feature: A setting to turn haptics off", "body": body}), [])
+        asks_for_pro = {"title": "Feature: more colours", "body": "### Who gets it?\n\nPart of Kountr Pro"}
+        self.assertEqual(triage.protected_matches(asks_for_pro), ["purchases"])
+
+
 if __name__ == "__main__":
     unittest.main()

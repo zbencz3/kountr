@@ -84,7 +84,7 @@ words."""
 # Protected areas, checked by ordinary code on the cleaned issue text. A match sends the issue to a
 # person even if the model called it low risk.
 PROTECTED_TERMS = {
-    "purchases": r"\b(purchase|purchases|storekit|in-?app|paywall|refund|unlock pro|pro (version|features?|unlock)|price|pricing)\b",
+    "purchases": r"\b(purchase|purchases|storekit|in-?app|paywall|refund|unlock pro|pro (version|features?|unlock)|part of kountr pro|price|pricing)\b",
     "sync and data models": r"\b(icloud|cloudkit|sync(ing|s|ed)?|data model|schema|migration)\b",
     "app lock": r"\b(face ?id|touch ?id|biometric\w*|app lock|passcode)\b",
     "signing and secrets": r"\b(entitlements?|provisioning|certificate|signing|secrets?|api key|token|credentials?|password)\b",
