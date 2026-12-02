@@ -140,3 +140,11 @@ class TidyTests(unittest.TestCase):
         self.assertNotIn("github.event.issue.title", self.TEXT)
         self.assertNotIn("github.event.issue.body", self.TEXT)
         self.assertIn('[[ "$ISSUE" =~ ^[0-9]+$ ]]', self.TEXT)
+
+    def test_a_merged_agent_change_gets_one_comment_with_fixed_words(self):
+        self.assertIn("github.event.issue.state_reason == 'completed' && contains(github.event.issue.labels.*.name, 'agent:pr-open')", self.TEXT)
+        self.assertIn("if: env.AGENT_CHANGE_MERGED == 'true'", self.TEXT)
+        self.assertIn("actions/workflows/release.yml", self.TEXT)
+        self.assertIn("https://zbencz3.github.io/kountr/", self.TEXT)
+        # The labels are read before they are removed: the value is fixed when the job starts.
+        self.assertLess(self.TEXT.index("AGENT_CHANGE_MERGED:"), self.TEXT.index("for label in"))

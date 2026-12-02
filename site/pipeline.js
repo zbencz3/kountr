@@ -63,7 +63,7 @@ export const NODES = [
     ],
   },
   {
-    id: "verify", number: "5", title: "Self-verify", kind: "step", build: "written", x: column(5), y: TOP,
+    id: "verify", number: "5", title: "Self-verify", kind: "step", build: "built", x: column(5), y: TOP,
     summary: "A separate job applies the agent's patch to a clean checkout, refuses protected paths, then builds and runs the unit tests. On a failure the agent gets one more attempt inside the same budget.",
     facts: [
       "This job holds no secret of any kind, because it runs code the agent wrote.",
@@ -72,7 +72,7 @@ export const NODES = [
     links: [{ label: "verify.sh", href: file("scripts/pipeline/verify.sh") }],
   },
   {
-    id: "pr", number: "6", title: "Pull request", kind: "step", build: "written", x: column(6), y: TOP,
+    id: "pr", number: "6", title: "Pull request", kind: "step", build: "built", x: column(6), y: TOP,
     summary: "Ordinary code, not the model, opens the pull request with its evidence: the approved task, what changed, the checks that ran, and the run's cost.",
     facts: ["Edits to existing tests are called out for the reviewer."],
     links: [{ label: "How the agent loop works", href: file("docs/agent-loop.md") }],
@@ -98,8 +98,9 @@ export const NODES = [
   {
     id: "release", number: "8", title: "Release", kind: "step", build: "built", x: column(4), y: BOTTOM,
     summary: "A separate workflow picks the build number, signs with credentials only it can read, uploads to TestFlight once, tags the commit and sets the tester notes.",
-    facts: ["Never sees issue or pull request text while it holds signing secrets.", "A failed step stops the run and opens an issue. Nothing is retried."],
+    facts: ["Never sees issue or pull request text while it holds signing secrets.", "A failed step stops the run and opens an issue. Nothing is retried.", "Started by the owner on GitHub (Run workflow). Merging alone does not release."],
     links: [
+      { label: "Start a release (owner, on GitHub)", href: `${REPO}/actions/workflows/release.yml` },
       { label: "release.yml", href: file(".github/workflows/release.yml") },
       { label: "How a release works", href: file("docs/release.md") },
     ],

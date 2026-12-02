@@ -2,7 +2,9 @@ name: Tidy a closed issue
 
 # When an issue closes (the agent's pull request merged, or a person closed it), the labels that say
 # where it stood in the pipeline are taken off. The labels that describe it (type, area, size, risk)
-# stay. No model, no secret, no checkout: the job uses the issue's number and nothing else from it.
+# stay. An issue closed by the agent's merged pull request also gets one comment saying how the change
+# reaches testers. No model, no secret, no checkout: the job uses the issue's number, and whether it
+# carried one fixed label, and nothing else from it.
 on:
   issues:
     types: [closed]
@@ -20,6 +22,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       ISSUE: ${{ github.event.issue.number }}
+      # True or false, worked out by GitHub from the label names. No text from the issue is used.
+      AGENT_CHANGE_MERGED: ${{ github.event.issue.state_reason == 'completed' && contains(github.event.issue.labels.*.name, 'agent:pr-open') }}
     steps:
       - name: Remove progress labels
         run: |
@@ -29,3 +33,12 @@ jobs:
             gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$label" > /dev/null 2>&1 || true
           done
           echo "Progress labels removed from issue #$ISSUE." >> "$GITHUB_STEP_SUMMARY"
+      - name: Say how the change reaches testers
+        # Merging does not release. The owner starts a release when there is something worth sending.
+        if: env.AGENT_CHANGE_MERGED == 'true'
+        run: |
+          printf '%s\n' '<!-- kountr:merged -->' '### On main, not yet with testers' '' \
+            'The change for this issue is merged. It reaches testers with the next release, which the owner starts:' \
+            "[Start a release](https://github.com/$REPO/actions/workflows/release.yml) (Run workflow, on main)." '' \
+            '[Live pipeline status](https://zbencz3.github.io/kountr/)' > "$RUNNER_TEMP/comment.md"
+          gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"

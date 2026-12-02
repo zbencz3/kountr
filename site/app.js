@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, RELEASE_START, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, releaseOffer, stateOf, withReleaseOffer } from "./state.js";
 
 const STATUS_FILE = "status.json";
 const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
@@ -11,6 +11,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 const byId = Object.fromEntries(NODES.map((node) => [node.id, node]));
 let live = {};
+let offer = null; // a release worth starting, when main is ahead of the newest build
 let last = null; // the newest finished agent run, shown when nothing is in flight
 let shownAt = null; // when the status on screen was written; null until one has loaded
 let focus = null; // the issue in flight and the step it is at, when there is one
@@ -137,6 +138,11 @@ function drawNow() {
       link.href = last.url;
       parts.push(html("span", "now-detail", "Last agent run:"), link, html("span", "now-detail", `${last.state === "passed" ? "finished" : last.state}, ${ago(last.at)}`));
     }
+    if (offer) {
+      const start = html("a", "now-issue", "Start a release");
+      start.href = RELEASE_START;
+      parts.push(html("span", "now-step", "Ready to release"), html("span", "now-detail", `main has changes testers do not have yet (last build ${offer.build}).`), start);
+    }
     now.replaceChildren(...parts);
     return;
   }
@@ -185,6 +191,8 @@ function show() {
     else followed = null; // nothing picked, or it left the pipeline: the pipeline's own choice
     if (focus) selected = focus.node;
     last = focus ? null : lastAgentRun(status.runs);
+    offer = releaseOffer(status);
+    live = withReleaseOffer(live, offer);
   }
   drawNow();
   drawFlights();
