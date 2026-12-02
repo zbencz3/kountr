@@ -1,0 +1,31 @@
+name: Tidy a closed issue
+
+# When an issue closes (the agent's pull request merged, or a person closed it), the labels that say
+# where it stood in the pipeline are taken off. The labels that describe it (type, area, size, risk)
+# stay. No model, no secret, no checkout: the job uses the issue's number and nothing else from it.
+on:
+  issues:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  tidy:
+    name: Remove the labels that tracked its progress
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - name: Remove progress labels
+        run: |
+          if ! [[ "$ISSUE" =~ ^[0-9]+$ ]]; then echo "::error::unexpected issue number"; exit 1; fi
+          for label in ready-for-gate needs-info needs-human agent:go agent:queued agent:pr-open; do
+            # A label that is not on the issue answers 404, which is fine.
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/$label" > /dev/null 2>&1 || true
+          done
+          echo "Progress labels removed from issue #$ISSUE." >> "$GITHUB_STEP_SUMMARY"

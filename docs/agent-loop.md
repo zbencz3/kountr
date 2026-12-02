@@ -122,6 +122,8 @@ How a run goes:
    message inside a code fence, the files, the checks, changed or removed test lines called out for the
    reviewer, and the run's attempts, turns, time and cost.
 7. **If there is no pull request**, the issue gets a comment saying why, and the label `needs-human`.
+8. **When the issue closes**, a small workflow (`tidy.yml`) takes off the labels that tracked its progress
+   (`ready-for-gate`, `agent:go`, `agent:pr-open`, `needs-human` and the like). The labels that describe it stay.
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens
 (event list, Settings, What's New) on the change and on `main`, with a fixed clock and status bar. Two
