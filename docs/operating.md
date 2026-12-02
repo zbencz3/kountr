@@ -21,6 +21,15 @@ in [agent-loop.md](agent-loop.md) and [release.md](release.md).
 6. **Release:** Actions → Release → Run workflow, on `main`. The build reaches internal TestFlight testers
    in about six minutes.
 
+## Start a bigger feature
+
+1. Open it with the **Feature request** form and wait for triage.
+2. Add the label **`spec:go`**. A few minutes later the issue has a comment with up to six proposed tasks,
+   in order. Nothing is created yet.
+3. Happy with it: add **`spec:approved`**. The tasks become issues, linked under the feature, and triage
+   reads each. Not happy: edit the feature, remove `spec:go` and add it again.
+4. Approve the tasks one by one, in order, with `agent:go`, as for any issue.
+
 ## Turn the agent on and off
 
 Off (stops triage and the agent at once; CI and releases keep working):
