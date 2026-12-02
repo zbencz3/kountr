@@ -14,7 +14,7 @@ struct EmptyStateView: View {
                     .font(KountFonts.titleLarge)
                     .foregroundStyle(KountColors.textPrimary)
 
-                Text("Create your first event to start tracking")
+                Text("Tap + to count your first thing")
                     .font(KountFonts.caption)
                     .foregroundStyle(KountColors.textSecondary)
                     .multilineTextAlignment(.center)
