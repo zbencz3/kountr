@@ -72,6 +72,15 @@ jobs:
           git show HEAD^1:scripts/pipeline/protected_paths.py > "$RUNNER_TEMP/protected_paths.py"
           git diff --raw -z -M HEAD^1 HEAD | python3 -I "$RUNNER_TEMP/protected_paths.py"
 
+      - name: The review script can load its model client the way its workflow starts it
+        # On this runner image, with the pinned client, under isolated Python. Twice the review agent's
+        # first real runs died on an import; this is the same import, checked on every pull request.
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --only-binary ":all:" \
+            -r scripts/pipeline/requirements.txt
+          cd "$RUNNER_TEMP"
+          python3 -I -c "import sys; sys.path.insert(0, '$GITHUB_WORKSPACE/scripts/pipeline'); import review; print('client', review.load_client().__version__)"
+
       - name: Pipeline site tests
         run: node --test site/tests/state.test.mjs
 
