@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Print the identifier of one available simulator, chosen by device name and runtime.
 
-    python3 scripts/find_simulator.py "iPhone 17" iOS-26-5
+    python3 scripts/find_simulator.py "iPhone 17" iOS-27-2
 
 Asks `xcrun simctl` (waiting for the simulator service if it is still starting) instead of leaving the
 lookup to xcodebuild, which gives up at once on a fresh CI runner.

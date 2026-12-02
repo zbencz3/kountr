@@ -46,7 +46,7 @@ of every revision for personal email addresses, local paths and the two identifi
 | Workflows from outside contributors | need approval for all external contributors |
 | Secret scanning and push protection | on |
 | Dependency vulnerability alerts | on |
-| Branch protection on `main` | pull request required; required checks `Secret scan and script tests` and `Build and unit tests (Xcode 26)`; applies to administrators too; no force pushes, no deletion; no bypass actors |
+| Branch protection on `main` | pull request required; required checks `Secret scan and script tests` and `Build and unit tests` (named `Build and unit tests (Xcode 26)` until the move to Xcode 27.2); applies to administrators too; no force pushes, no deletion; no bypass actors |
 
 ## Still for the owner
 
@@ -59,7 +59,7 @@ release. Check Settings → Password and authentication.
 
 See [release.md](release.md), "One-time setup".
 
-### 3. Optional: run the UI tests and the Xcode 27 job on every pull request
+### 3. Optional: run the UI tests on every pull request
 
 They are started by hand today (Actions → CI → Run workflow) because macOS minutes were metered while the
 repository was private. On a public repository they are free.
