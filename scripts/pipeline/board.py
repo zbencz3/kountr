@@ -30,8 +30,11 @@ def column(labels: list[str], state: str, state_reason: str = "", working: bool 
     """The column for an issue, or None when the board should leave the card where it is."""
     names = set(labels)
     if state == "closed":
-        # Closed as done: merged (the release step moves it on). Closed as not planned: left where it was.
-        return "Merged" if state_reason in ("completed", "") else None
+        # Closed as done: merged, then Released once a build carried it (the release labels it `released`).
+        # Closed as not planned: left where it was.
+        if state_reason not in ("completed", ""):
+            return None
+        return "Released" if "released" in names else "Merged"
     if working:
         return "Agent working"
     if "agent:pr-open" in names and "agent:queued" not in names:

@@ -26,6 +26,7 @@ class ColumnTests(unittest.TestCase):
             (["agent:go", "agent:pr-open", "agent:queued", "agent:revise"], "open", "", False, "Queued"),
             (["type:bug"], "closed", "completed", False, "Merged"),
             (["type:bug"], "closed", "not_planned", False, None),
+            (["type:bug", "released"], "closed", "completed", False, "Released"),
         ]
         for labels, state, reason, working, expected in cases:
             self.assertEqual(board.column(labels, state, reason, working), expected, (labels, state, reason, working))
