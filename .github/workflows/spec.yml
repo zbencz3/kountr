@@ -1,0 +1,226 @@
+name: Break a feature into tasks
+
+# A feature is usually more than one change. Two owner labels on a feature issue:
+#
+#   spec:go        freeze the feature as it stands, and have the agent propose up to six small tasks, in
+#                  order, each with what "done" means. The proposal is posted as a frozen comment; nothing
+#                  is created.
+#   spec:approved  create those tasks as issues, exactly as proposed, as sub-issues of the feature, and start
+#                  triage on each. The agent works on a task only after the owner's own `agent:go` on it.
+#
+# Who holds what (see docs/agent-loop.md):
+#   freeze   permission to comment and label. No model, no secret.
+#   propose  the model credential; the agent can read and search, nothing else. Its answer is data.
+#   post     permission to comment. No secret. Writes the checked proposal.
+#   create   permission to open issues and start triage. No model, no secret. It reads only the frozen,
+#            hash-checked proposal the owner saw, and writes issues in fixed wording.
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+env:
+  ISSUE: ${{ github.event.issue.number }}
+
+jobs:
+  freeze:
+    name: Freeze the feature
+    if: vars.AGENT_ENABLED == 'true' && github.event.label.name == 'spec:go'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      sha256: ${{ steps.freeze.outputs.sha256 }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SENDER: ${{ github.event.sender.login }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Only the owner, then freeze
+        id: freeze
+        run: |
+          set -o pipefail
+          if ! [[ "$ISSUE" =~ ^[1-9][0-9]{0,8}$ ]]; then echo "::error::not an issue number"; exit 1; fi
+          if [ "$SENDER" != "$OWNER" ]; then
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/spec:go" > /dev/null 2>&1 || true
+            gh issue comment "$ISSUE" --repo "$REPO" --body "The \`spec:go\` label was removed: only the repository owner can ask for a feature to be broken down."
+            exit 0
+          fi
+          gh api "repos/$REPO/issues/$ISSUE/comments" --paginate --slurp | jq 'add // []' > "$RUNNER_TEMP/comments.json"
+          # The text comes from the event that carried the label, and it must be the text triage read.
+          status=0
+          python3 -I scripts/pipeline/snapshot.py --issue "$GITHUB_EVENT_PATH" --approved-by "$SENDER" \
+            --comments "$RUNNER_TEMP/comments.json" --comment-out "$RUNNER_TEMP/snapshot.md" \
+            --sha256-out "$RUNNER_TEMP/sha256.txt" || status=$?
+          if [ "$status" -eq 2 ]; then
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/spec:go" > /dev/null 2>&1 || true
+            gh issue comment "$ISSUE" --repo "$REPO" --body "The \`spec:go\` label was removed: the issue was edited after triage read it. Run triage again, then add the label."
+            exit 0
+          elif [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
+          python3 -I scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$ISSUE" \
+            --body-file "$RUNNER_TEMP/snapshot.md" --marker "<!-- kountr:snapshot v1 -->"
+          sha="$(cat "$RUNNER_TEMP/sha256.txt")"
+          if ! [[ "$sha" =~ ^[0-9a-f]{64}$ ]]; then echo "::error::no usable snapshot hash"; exit 1; fi
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+  propose:
+    name: Propose the tasks
+    needs: freeze
+    if: needs.freeze.outputs.sha256 != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: agent-implement
+    # The same model credential and the same one-at-a-time rule as the agent's other runs.
+    concurrency:
+      group: agent-model
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: read
+    env:
+      CLAUDE_CODE_VERSION: 2.1.333
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pipeline
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: work
+          persist-credentials: false
+      - name: Install the agent (pinned)
+        run: |
+          npm install --global --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+          claude --version
+      - name: Read the frozen feature
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SNAPSHOT_SHA256: ${{ needs.freeze.outputs.sha256 }}
+        run: |
+          set -o pipefail
+          mkdir -p handoff
+          gh api "repos/$REPO/issues/$ISSUE/comments" --paginate --slurp | jq 'add // []' > comments.json
+          python3 -I pipeline/scripts/pipeline/breakdown.py prompt --comments comments.json \
+            --expect-sha256 "$SNAPSHOT_SHA256" --prompt-out prompt.md
+      - name: Let the agent read the code and propose
+        id: run
+        # Read and search tools only: nothing is edited, built or run in this job.
+        timeout-minutes: 10
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          AGENT_MODEL: ${{ vars.AGENT_MODEL || 'claude-sonnet-5-5' }}
+          DISABLE_UPDATES: "1"
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then unset ANTHROPIC_API_KEY; fi
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then unset CLAUDE_CODE_OAUTH_TOKEN; fi
+          python3 -I pipeline/scripts/pipeline/agent_run.py --read-only --workdir work --prompt prompt.md \
+            --result-out handoff/result.json --model "$AGENT_MODEL" --budget 0.40 --max-turns 30 \
+            --timeout 540 --github-output "$GITHUB_OUTPUT" || true
+      - name: Check the proposal and write the comment
+        run: |
+          python3 -I pipeline/scripts/pipeline/breakdown.py publish --result handoff/result.json \
+            --feature "$ISSUE" --comment-out handoff/comment.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: breakdown
+          path: handoff/comment.md
+          retention-days: 14
+
+  post:
+    name: Post the proposal on the feature
+    needs: propose
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: breakdown
+          path: ${{ runner.temp }}/breakdown
+      - name: Replace the pipeline's earlier proposal, if any
+        run: |
+          python3 -I scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$ISSUE" \
+            --body-file "$RUNNER_TEMP/breakdown/comment.md" --marker "<!-- kountr:breakdown v1 -->"
+
+  create:
+    name: Create the approved tasks
+    if: vars.AGENT_ENABLED == 'true' && github.event.label.name == 'spec:approved'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SENDER: ${{ github.event.sender.login }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Only the owner, and only the frozen proposal
+        id: read
+        run: |
+          set -o pipefail
+          if ! [[ "$ISSUE" =~ ^[1-9][0-9]{0,8}$ ]]; then echo "::error::not an issue number"; exit 1; fi
+          if [ "$SENDER" != "$OWNER" ]; then
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/spec:approved" > /dev/null 2>&1 || true
+            gh issue comment "$ISSUE" --repo "$REPO" --body "The \`spec:approved\` label was removed: only the repository owner can approve a breakdown."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$REPO/issues/$ISSUE/comments" --paginate --slurp | jq 'add // []' > "$RUNNER_TEMP/comments.json"
+          python3 -I scripts/pipeline/breakdown.py issues --comments "$RUNNER_TEMP/comments.json" --feature "$ISSUE" \
+            --out "$RUNNER_TEMP/issues.json"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - name: Create the issues, link them, start triage
+        if: steps.read.outputs.ok == 'true'
+        run: |
+          set -o pipefail
+          count="$(jq length "$RUNNER_TEMP/issues.json")"
+          made=()
+          for i in $(seq 0 $((count - 1))); do
+            # Title and body go through files, never through the shell's own parsing.
+            jq -r ".[$i].title" "$RUNNER_TEMP/issues.json" > "$RUNNER_TEMP/title.txt"
+            jq -r ".[$i].body" "$RUNNER_TEMP/issues.json" > "$RUNNER_TEMP/body.md"
+            labels=()
+            while IFS= read -r label; do labels+=(-f "labels[]=$label"); done < <(jq -r ".[$i].labels[]" "$RUNNER_TEMP/issues.json")
+            created="$(gh api -X POST "repos/$REPO/issues" -F "title=@$RUNNER_TEMP/title.txt" -F "body=@$RUNNER_TEMP/body.md" "${labels[@]}" --jq '[.number, .id] | @tsv')"
+            number="${created%%$'\t'*}"; id="${created##*$'\t'}"
+            if ! [[ "$number" =~ ^[1-9][0-9]{0,8}$ && "$id" =~ ^[1-9][0-9]{0,18}$ ]]; then echo "::error::unexpected answer creating an issue"; exit 1; fi
+            made+=("$number")
+            # Sub-issue of the feature, so GitHub shows the parts together. Not fatal if it is refused.
+            gh api -X POST "repos/$REPO/issues/$ISSUE/sub_issues" -F "sub_issue_id=$id" > /dev/null 2>&1 || true
+            # Issues opened with this workflow's token start no workflow by themselves, so triage is started here.
+            gh workflow run triage.yml --repo "$REPO" --ref main -f issue="$number"
+          done
+          {
+            echo "<!-- kountr:breakdown-created -->"
+            echo "### Tasks created"
+            echo
+            for n in "${made[@]}"; do echo "- #$n"; done
+            echo
+            echo "Triage reads each one now. The agent works on a task only after you add \`agent:go\` to it; approve them in order."
+          } > "$RUNNER_TEMP/created.md"
+          gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/created.md"
