@@ -2,10 +2,10 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { RELEASE_WORKFLOW, deriveLive, latestRun, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, RELEASE_WORKFLOW, deriveLive, latestRun, stateOf } from "./state.js";
 
 const API = "https://api.github.com/repos/zbencz3/kountr";
-const REFRESH_MS = 5 * 60 * 1000; // four requests per refresh; the API allows 60 an hour without a login
+const REFRESH_MS = 5 * 60 * 1000; // at most four requests per refresh; the API allows 60 an hour without a login
 const SVG = "http://www.w3.org/2000/svg";
 
 const byId = Object.fromEntries(NODES.map((node) => [node.id, node]));
@@ -196,9 +196,12 @@ async function refresh() {
       get("/actions/runs?per_page=40"),
       get("/issues?state=open&per_page=100"),
     ]);
-    const release = latestRun(runs, RELEASE_WORKFLOW);
-    const releaseJobs = release ? (await get(`/actions/runs/${release.id}/jobs?per_page=30`)).jobs : [];
-    live = deriveLive({ runs, releaseJobs, issues });
+    const jobsOf = async (run) => (run ? (await get(`/actions/runs/${run.id}/jobs?per_page=30`)).jobs : []);
+    const [releaseJobs, agentJobs] = await Promise.all([
+      jobsOf(latestRun(runs, RELEASE_WORKFLOW)),
+      jobsOf(latestRun(runs, AGENT_WORKFLOW)),
+    ]);
+    live = deriveLive({ runs, releaseJobs, agentJobs, issues });
     drawRuns(runs);
     problem.hidden = true;
     stamp.textContent = `live from GitHub · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { RELEASE_JOBS, combine, deriveLive, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, RELEASE_JOBS, agentStates, combine, countLabelled, deriveLive, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -151,4 +151,97 @@ test("every node on the canvas is wired and every live state has a short label",
     assert.ok(live.ci.label && live.ci.short, `labels for ${status.join("/")}`);
     assert.ok(ids.has("ci"));
   }
+});
+
+const issue = (...labels) => ({ id: Math.random(), labels: labels.map((name) => ({ name })) });
+
+test("issues waiting at Gate A are those triage cleared and the owner has not decided", () => {
+  const issues = [
+    issue("ready-for-gate"),
+    issue("ready-for-gate", "type:copy"),
+    issue("ready-for-gate", "agent:go", "agent:queued"),
+    issue("needs-info"),
+    { ...issue("ready-for-gate"), pull_request: {} },
+  ];
+  assert.equal(countLabelled(issues, "ready-for-gate", ["agent:go", "agent:queued", "agent:pr-open"]), 2);
+  const live = deriveLive({ runs: [], releaseJobs: [], agentJobs: [], issues });
+  assert.equal(live.gateA.state, "waiting");
+  assert.equal(live.gateA.short, "2 waiting");
+  assert.equal(deriveLive({ runs: [], releaseJobs: [], agentJobs: [], issues: [issue("needs-info")] }).gateA, undefined);
+});
+
+test("an agent run lights up implement, self-verify and the pull request", () => {
+  const jobs = [
+    job("Freeze the approved issue", "completed", "success"),
+    job("Attempt 1 / Agent edits the code", "in_progress"),
+    job("Attempt 1 / Check the agent's changes", "queued"),
+    job("Check the patch and open the pull request", "queued"),
+  ];
+  assert.deepEqual(agentStates(jobs), { implement: "running", verify: "running", pr: "running" });
+  const live = deriveLive({ runs: [run(AGENT_WORKFLOW, "in_progress", null, "2026-12-02T08:00:00Z")], releaseJobs: [], agentJobs: jobs, issues: [] });
+  assert.equal(live.implement.state, "running");
+  assert.equal(live.verify.short, "running");
+  assert.equal(live.implement.url, `https://example.test/${AGENT_WORKFLOW}/2026-12-02T08:00:00Z`);
+});
+
+test("a failed agent run shows where it stopped and leaves the pull request node quiet", () => {
+  const jobs = [
+    job("Attempt 1 / Agent edits the code", "completed", "failure"),
+    job("Attempt 1 / Check the agent's changes", "completed", "skipped"),
+    job("Check the patch and open the pull request", "completed", "skipped"),
+  ];
+  const live = deriveLive({ runs: [run(AGENT_WORKFLOW, "completed", "failure", "2026-12-02T08:00:00Z")], releaseJobs: [], agentJobs: jobs, issues: [] });
+  assert.equal(live.implement.state, "failed");
+  assert.equal(live.pr, undefined);
+});
+
+test("the edit job and the check job light up different nodes", () => {
+  const states = agentStates([
+    job("Attempt 1 / Agent edits the code", "completed", "success"),
+    job("Attempt 1 / Check the agent's changes", "in_progress"),
+  ]);
+  assert.deepEqual(states, { implement: "passed", verify: "running" });
+});
+
+test("a second attempt replaces the first, unless it never ran", () => {
+  const retried = agentStates([
+    job("Attempt 1 / Agent edits the code", "completed", "success"),
+    job("Attempt 1 / Check the agent's changes", "completed", "failure"),
+    job("Attempt 2 / Agent edits the code", "completed", "success"),
+    job("Attempt 2 / Check the agent's changes", "completed", "success"),
+  ]);
+  assert.deepEqual(retried, { implement: "passed", verify: "passed" });
+  const notRetried = agentStates([
+    job("Attempt 1 / Check the agent's changes", "completed", "success"),
+    job("Attempt 2 / Check the agent's changes", "completed", "skipped"),
+  ]);
+  assert.deepEqual(notRetried, { verify: "passed" });
+});
+
+test("the latest triage run feeds the triage node", () => {
+  const live = deriveLive({ runs: [run("Triage", "completed", "success", "2026-12-02T08:00:00Z")], releaseJobs: [], agentJobs: [], issues: [] });
+  assert.equal(live.triage.state, "passed");
+});
+
+test("the agent and triage names match their workflows", () => {
+  const gate = readFileSync(new URL("../../.github/workflows/gate-a.yml", import.meta.url), "utf8");
+  const attempt = readFileSync(new URL("../../.github/workflows/agent-attempt.yml", import.meta.url), "utf8");
+  assert.ok(gate.startsWith(`name: ${AGENT_WORKFLOW}\n`));
+  for (const name of Object.keys(AGENT_JOBS)) {
+    assert.ok((gate + attempt).includes(`name: ${name}\n`), `no agent job is named "${name}"`);
+  }
+  assert.ok(gate.includes("name: Attempt 1\n") && gate.includes("name: Attempt 2\n"));
+  const triage = readFileSync(new URL("../../.github/workflows/triage.yml", import.meta.url), "utf8");
+  assert.ok(triage.startsWith("name: Triage\n"));
+});
+
+test("a step the release skipped keeps its build state instead of saying skipped", () => {
+  const live = deriveLive({
+    runs: [run("Release", "completed", "success", "2026-12-01T10:00:00Z")],
+    releaseJobs: [job("Archive, sign and upload", "completed", "success"), job("Offer the build to external testers", "completed", "skipped")],
+    agentJobs: [],
+    issues: [],
+  });
+  assert.equal(live.release.state, "passed");
+  assert.equal(live.external, undefined);
 });

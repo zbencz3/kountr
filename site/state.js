@@ -3,6 +3,16 @@
 
 export const RELEASE_WORKFLOW = "Release";
 export const CI_WORKFLOW = "CI";
+export const TRIAGE_WORKFLOW = "Triage";
+export const AGENT_WORKFLOW = "Gate A and agent run";
+
+// Job names in gate-a.yml and agent-attempt.yml, and the canvas node each one lights up. The jobs of
+// an attempt are reported as "Attempt 1 / <name>", so names are matched by their ending.
+export const AGENT_JOBS = {
+  "Agent edits the code": "implement",
+  "Check the agent's changes": "verify",
+  "Check the patch and open the pull request": "pr",
+};
 
 // Job names in .github/workflows/release.yml, and the canvas node each one belongs to.
 export const RELEASE_JOBS = {
@@ -74,6 +84,27 @@ export function releaseStates(jobs) {
   };
 }
 
+/** States of the implement, self-verify and pull request nodes from the jobs of one agent run. */
+export function agentStates(jobs) {
+  const states = {};
+  for (const job of jobs ?? []) {
+    const name = Object.keys(AGENT_JOBS).find((known) => job.name === known || job.name.endsWith(` / ${known}`));
+    const state = stateOf(job);
+    // A second attempt replaces the first, unless it never ran.
+    if (name && !(state === "skipped" && states[AGENT_JOBS[name]])) states[AGENT_JOBS[name]] = state;
+  }
+  return states;
+}
+
+/** How many open issues carry a label. Pull requests are not issues. */
+export function countLabelled(issues, wanted, without = []) {
+  return (issues ?? []).filter((item) => {
+    if (item.pull_request) return false;
+    const names = (item.labels ?? []).map((label) => (typeof label === "string" ? label : label.name));
+    return names.includes(wanted) && !without.some((name) => names.includes(name));
+  }).length;
+}
+
 /** Open issues and open pull requests. The issues endpoint returns pull requests too. */
 export function openCounts(issues) {
   const list = issues ?? [];
@@ -107,7 +138,7 @@ const RUN_SHORT = {
  * The live state of every node that has one: { nodeId: { state, label, short, url } }.
  * A node that is missing here has no live signal yet and shows only its build state.
  */
-export function deriveLive({ runs, releaseJobs, issues }) {
+export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
   const live = {};
   const counts = openCounts(issues);
 
@@ -130,11 +161,38 @@ export function deriveLive({ runs, releaseJobs, issues }) {
     live.ci = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: ci.html_url };
   }
 
+  const triage = latestRun(runs, TRIAGE_WORKFLOW);
+  if (triage) {
+    const state = stateOf(triage);
+    live.triage = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: triage.html_url };
+  }
+
+  // Triage found these clear enough; the owner has not decided yet.
+  const atGate = countLabelled(issues, "ready-for-gate", ["agent:go", "agent:queued", "agent:pr-open"]);
+  if (atGate > 0) {
+    live.gateA = {
+      state: "waiting",
+      label: `${plural(atGate, "issue")} waiting for the owner`,
+      short: `${atGate} waiting`,
+      url: "https://github.com/zbencz3/kountr/issues?q=is%3Aopen+label%3Aready-for-gate",
+    };
+  }
+
+  const agent = latestRun(runs, AGENT_WORKFLOW);
+  if (agent) {
+    for (const [node, state] of Object.entries(agentStates(agentJobs))) {
+      if (state !== "idle" && state !== "skipped") {
+        live[node] = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: agent.html_url };
+      }
+    }
+  }
+
   const release = latestRun(runs, RELEASE_WORKFLOW);
   if (release) {
     const states = releaseStates(releaseJobs);
     for (const node of ["release", "gateB", "external"]) {
-      if (states[node] !== "idle") {
+      // A skipped step did not happen; showing "skipped" on a step that has never run would mislead.
+      if (states[node] !== "idle" && states[node] !== "skipped") {
         live[node] = { state: states[node], label: RUN_LABEL[states[node]], short: RUN_SHORT[states[node]], url: release.html_url };
       }
     }
