@@ -252,6 +252,9 @@ export function followIssue(live, focus) {
       const skipped = was?.short?.startsWith("skipped");
       followed[node] = skipped ? { ...was, behind: true }
         : { state: "passed", short: was?.state === "passed" ? was.short : "done", label: `done for issue #${focus.issue}`, url: was?.url ?? focus.url, behind: true };
+    } else if (node === "release" && was?.state === "running") {
+      // A release under way is its own story: following an issue must not hide it behind "up next".
+      followed[node] = was;
     } else {
       followed[node] = { state: "idle", short: "up next", label: `not reached yet for issue #${focus.issue}`, ahead: true };
     }
@@ -291,6 +294,20 @@ export function releaseOffer({ unreleased, runs }) {
 export function withReleaseOffer(live, offer) {
   if (!offer || live.release?.current || live.release?.ahead) return live;
   return { ...live, release: { state: "waiting", short: "ready to release", label: `main has changes testers do not have yet (last build ${offer.build})`, url: RELEASE_START } };
+}
+
+/**
+ * A release that is under way, as a row for the list of what is in flight: building and uploading,
+ * waiting for the owner at Gate B, or going out to external testers. null when none is.
+ */
+export function releaseRow({ runs, releaseJobs }) {
+  const release = latestRun(runs, RELEASE_WORKFLOW);
+  if (!release || release.status === "completed") return null;
+  const states = releaseStates(releaseJobs ?? []);
+  const row = { issue: null, title: "Release to TestFlight", url: release.html_url };
+  if (states.gateB === "waiting") return { ...row, node: "gateB", state: "waiting", short: "needs approval", detail: "waiting for the owner's approval to offer it to external testers" };
+  if (states.external === "running") return { ...row, node: "external", state: "running", detail: "going out to external testers" };
+  return { ...row, node: "release", state: "running", detail: "building, signing and uploading" };
 }
 
 /** What the page draws: each node's own state, re-read for one issue in flight when there is one. */
