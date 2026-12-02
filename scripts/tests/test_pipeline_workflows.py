@@ -83,6 +83,20 @@ class GateWorkflowTests(unittest.TestCase):
     def test_unrelated_label_events_cannot_displace_a_waiting_approval(self):
         self.assertNotRegex(self.TEXT, r"(?m)^concurrency:")
 
+    def test_the_model_credential_is_passed_to_each_attempt_by_name(self):
+        """An environment secret reaches a reusable workflow only if the caller names it; otherwise it is empty."""
+        attempt = (WORKFLOWS / "agent-attempt.yml").read_text()
+        declared = attempt[attempt.index("    secrets:\n"):attempt.index("    outputs:\n")]
+        for name in ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"):
+            self.assertIn(f"      {name}:\n", declared)
+            passed = re.findall(rf"^      {name}: \$\{{\{{ secrets\.{name} \}}\}}$", self.TEXT, re.MULTILINE)
+            self.assertEqual(len(passed), 2, name)  # once for attempt 1, once for attempt 2
+        self.assertNotIn("secrets: inherit", self.TEXT)
+
+    def test_artifacts_are_fetched_by_name_not_by_pattern(self):
+        for name in ("gate-a.yml", "agent-attempt.yml"):
+            self.assertNotIn("pattern:", (WORKFLOWS / name).read_text(), name)
+
     def test_only_one_agent_runs_at_a_time(self):
         self.assertIn("group: agent-model", job((WORKFLOWS / "agent-attempt.yml").read_text(), "agent"))
 
