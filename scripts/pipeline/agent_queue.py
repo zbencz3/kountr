@@ -38,12 +38,22 @@ def joined_at(events: list[dict]) -> str:
     return max(times) if any(times) else LAST
 
 
-def in_order(fetch) -> list[int]:
-    """The numbers of the queued issues, front of the queue first."""
+def in_order(fetch, certain: int | None = None) -> list[int]:
+    """The numbers of the queued issues, front of the queue first.
+
+    GitHub's list of issues by label lags a few seconds behind a label that was just added. `certain`
+    is an issue the caller is about to act on: it is looked up directly, which does not lag, and counts
+    as queued when it carries the label even if the list has not caught up.
+    """
     issues = fetch(f"issues?state=open&labels={QUEUED}&per_page=100", pages=True)
     numbers = [issue["number"] for issue in issues
                if "pull_request" not in issue and type(issue.get("number")) is int
                and any(label.get("name") == QUEUED for label in issue.get("labels") or [])]
+    if certain is not None and certain not in numbers:
+        direct = fetch(f"issues/{certain}")
+        if (direct.get("state") == "open" and "pull_request" not in direct
+                and any(label.get("name") == QUEUED for label in direct.get("labels") or [])):
+            numbers.append(certain)
     waiting = [(joined_at(fetch(f"issues/{number}/events?per_page=100", pages=True)), number) for number in numbers]
     return [number for _, number in sorted(waiting)]
 
@@ -69,7 +79,7 @@ def earlier_run(fetch, issue: int, run_id: int) -> int | None:
 
 def turn(fetch, issue: int, run_id: int) -> tuple[bool, str]:
     """Whether this run may start the agent, and the reason in a sentence."""
-    order = in_order(fetch)
+    order = in_order(fetch, certain=issue)
     if issue not in order:
         return False, f"issue #{issue} is not in the queue (it has no `{QUEUED}` label)"
     if order[0] != issue:
