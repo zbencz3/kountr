@@ -132,6 +132,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("select(.id > $RUN_ID", again)
         self.assertNotIn("checkout", again)
 
+    def test_an_older_run_steps_aside_instead_of_being_cancelled(self):
+        """The first burst on main left two runs 'cancelled': they had queued behind each other to publish."""
+        status = self.job("status")
+        self.assertLess(status.index("Step aside if a newer run"), status.index("actions/checkout"))
+        self.assertIn("select(.id > $RUN_ID", status)
+        self.assertEqual(status.count("if: steps.newer.outputs.superseded != 'true'"), 3)
+        self.assertIn("if: needs.status.outputs.superseded != 'true'", self.job("deploy"))
+        # A run that stepped aside wrote no status, so it has no "in flight" answer and starts nothing.
+        self.assertIn("if: needs.status.outputs.in_flight == 'true'", self.job("again"))
+
     def test_it_runs_when_the_pipeline_moves(self):
         for name in ("CI", "Triage", "Gate A and agent run", "Review agent", "Release"):
             self.assertIn(f'"{name}"', self.TEXT)
