@@ -104,6 +104,11 @@ function drawCanvas() {
       svg("circle", { class: "dot", cx: inset + 4, cy: 59, r: 4 }),
       svg("text", { class: "status", x: inset + 14, y: 62.5 }, live[node.id]?.short ?? BUILD_SHORT[node.build]),
     );
+    if (live[node.id]?.behind && state === "passed") {
+      // A finished step gets a tick in its corner, so "done" does not depend on telling greens apart.
+      const x = NODE.width - (node.kind === "gate" ? 30 : 20);
+      group.append(svg("circle", { class: "tick-disc", cx: x, cy: 19, r: 8.5 }), svg("path", { class: "tick", d: `M ${x - 4} 19 l 3 3.2 l 5.2 -6.4` }));
+    }
     const choose = () => {
       selected = node.id;
       drawCanvas();

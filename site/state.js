@@ -195,6 +195,14 @@ export function followIssue(live, focus) {
       followed[node] = { state: "idle", short: "up next", label: `not reached yet for issue #${focus.issue}`, ahead: true };
     }
   });
+  // The issue was filed, so intake is behind it; the counter of open issues stays as the text.
+  followed.intake = { ...(live.intake ?? { short: "filed" }), state: "passed", label: `issue #${focus.issue} was filed`, behind: true };
+  // Steps after the release are not reached either. They keep their own text ("not run yet", "planned");
+  // one that is busy with an earlier release keeps its state.
+  FLOW.slice(FLOW.indexOf("release") + 1).forEach((node) => {
+    const was = live[node];
+    if (!was || was.state === "idle") followed[node] = { ...was, state: "idle", label: was?.label ?? `not reached yet for issue #${focus.issue}`, ahead: true };
+  });
   return followed;
 }
 

@@ -145,15 +145,25 @@ button:hover { border-color: var(--green); color: var(--green); }
 .node.state-waiting.kind-gate .shape { filter: drop-shadow(0 0 10px rgba(255, 214, 10, 0.5)); }
 
 /* Following one issue: where it is, what is behind it, what is ahead. */
-.node.current .shape { stroke: var(--green); stroke-width: 2.4; stroke-dasharray: none; fill: #0c2012; filter: drop-shadow(0 0 14px rgba(61, 255, 122, 0.75)); }
-.node.current.state-waiting .shape { stroke: var(--yellow); fill: #221c00; filter: drop-shadow(0 0 14px rgba(255, 214, 10, 0.7)); }
-.node.current.state-failed .shape { stroke: var(--red); fill: #200c0a; filter: drop-shadow(0 0 14px rgba(255, 90, 79, 0.7)); }
+.node.current { --glow: rgba(61, 255, 122, 0.75); --glow-low: rgba(61, 255, 122, 0.3); }
+.node.current.state-waiting { --glow: rgba(255, 214, 10, 0.7); --glow-low: rgba(255, 214, 10, 0.28); }
+.node.current.state-failed { --glow: rgba(255, 90, 79, 0.7); --glow-low: rgba(255, 90, 79, 0.28); }
+.node.current .shape { stroke: var(--green); stroke-width: 2.4; stroke-dasharray: none; fill: #0c2012; filter: drop-shadow(0 0 14px var(--glow)); }
+.node.current.state-waiting .shape { stroke: var(--yellow); fill: #221c00; }
+.node.current.state-failed .shape { stroke: var(--red); fill: #200c0a; }
 .node.current .status { font-weight: 600; }
-.node.behind.state-passed .shape { stroke-dasharray: none; }
+/* Done: lit, solid, ticked. */
+.node.behind.state-passed .shape { stroke: var(--green); stroke-dasharray: none; fill: #08140b; }
+.node.kind-gate.behind.state-passed .shape { stroke: var(--yellow); fill: #151200; }
+.node .tick-disc { fill: var(--green); }
+.node .tick { fill: none; stroke: #04130a; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .edge.edge-done { stroke-dasharray: none; animation: none; }
-.node.ahead { opacity: 0.55; }
-.node.ahead .dot { fill: #39443b; }
-.node.ahead .status { fill: var(--dim); }
+/* Now: the glow breathes. */
+.node.current .shape { animation: breathe 1.8s ease-in-out infinite; }
+/* Not reached yet: grey, whatever kind of step it is. */
+.node.ahead .shape { stroke: #39443b; fill: var(--panel); filter: none; }
+.node.ahead .number, .node.ahead .title, .node.ahead .status { fill: #6b776e; }
+.node.ahead .dot { fill: #39443b; animation: none; }
 
 .node:hover .shape, .node:focus-visible .shape { fill: #101a12; }
 .node.selected .shape { stroke-width: 2.6; }
@@ -169,6 +179,9 @@ button:hover { border-color: var(--green); color: var(--green); }
 .key.state-running::before { background: var(--green); box-shadow: 0 0 8px var(--green); }
 .key.state-waiting::before { background: var(--yellow); }
 .key.state-failed::before { background: var(--red); }
+.key.mark-done::before { content: "✓"; width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--green); color: #04130a; font: 700 10px/13px var(--mono); text-align: center; vertical-align: -2px; }
+.key.mark-now::before { border-color: var(--green); background: #0c2012; box-shadow: 0 0 8px var(--green); }
+.key.mark-ahead::before { border-color: #39443b; }
 
 /* ------------------------------------------------------------------ details and runs */
 
@@ -213,6 +226,8 @@ footer p { max-width: 80ch; margin: 0; }
 
 @keyframes flow { to { stroke-dashoffset: -24; } }
 @keyframes pulse { 50% { opacity: 0.35; } }
+@keyframes breathe { 50% { filter: drop-shadow(0 0 4px var(--glow-low)); } } /* the step's own colour, dimmer */
+@media (prefers-reduced-motion: reduce) { .node.current .shape { animation: none; } }
 @keyframes rise { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
 
 @media (max-width: 860px) {
