@@ -149,6 +149,13 @@ How a run goes:
 8. **When the issue closes**, a small workflow (`tidy.yml`) takes off the labels that tracked its progress
    (`ready-for-gate`, `agent:go`, `agent:pr-open`, `needs-human` and the like). The labels that describe it stay.
 
+**When main overtakes a pull request.** Several agent changes can wait for a merge at once, and every one of
+them adds its entry at the top of `WhatsNew.json`, so merging one usually makes the others conflict. GitHub
+runs no checks on a conflicting pull request. Nobody resolves it by hand: on every push to main, `redo.yml`
+finds the agent's conflicting pull requests and puts their issues back in the queue, and each run replaces
+the branch and updates the same pull request from the new main. After three redos a change is handed to a
+person.
+
 Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens

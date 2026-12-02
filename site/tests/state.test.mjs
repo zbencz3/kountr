@@ -542,3 +542,13 @@ test("the merge step leads to the pull request itself", async () => {
   const { NODES } = await import("../pipeline.js");
   assert.deepEqual(OWNER_STEPS.filter((id) => id !== "release").sort(), NODES.filter((node) => node.kind === "gate").map((node) => node.id).sort());
 });
+
+test("a change that is being made again shows as queued, not as waiting for review", () => {
+  // Main overtook issue 37's pull request; the issue went back into the queue with its pull request still open.
+  const issues = [numbered(37, "Chart text", "agent:pr-open", "agent:queued")];
+  const rows = inFlight({ runs: [], agentJobs: [], issues });
+  assert.deepEqual([rows.length, rows[0].node, rows[0].short], [1, "plan", "next in the queue"]);
+  assert.equal(findFocus({ runs: [], agentJobs: [], issues }), null);
+  // Once the new run has finished and the label is off, it is a pull request to review again.
+  assert.equal(findFocus({ runs: [], agentJobs: [], issues: [numbered(37, "Chart text", "agent:pr-open")] }).node, "merge");
+});
