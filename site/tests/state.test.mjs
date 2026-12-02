@@ -203,6 +203,11 @@ test("the edit job and the check job light up different nodes", () => {
   assert.deepEqual(states, { implement: "passed", verify: "running" });
 });
 
+test("the plan job lights up the plan node", () => {
+  assert.deepEqual(agentStates([job("Plan the change", "in_progress")]), { plan: "running" });
+  assert.deepEqual(agentStates([job("Plan the change", "completed", "skipped"), job("Attempt 1 / Agent edits the code", "queued")]), { plan: "skipped", implement: "running" });
+});
+
 test("a second attempt replaces the first, unless it never ran", () => {
   const retried = agentStates([
     job("Attempt 1 / Agent edits the code", "completed", "success"),

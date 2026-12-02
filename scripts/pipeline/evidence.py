@@ -40,9 +40,23 @@ def number(value: object, default: float = 0) -> float:
         return default
 
 
-def merge_results(results: list[dict]) -> dict:
-    """One summary for all attempts: turns, time and cost added up, the last attempt's message."""
+def merge_results(results: list[dict], planning: dict | None = None) -> dict:
+    """One summary for all attempts: turns, time and cost added up, the last attempt's message.
+
+    `planning` is the plan step's run, if there was one: its turns, time and cost count, but it is not
+    an attempt and its message is not the agent's final word.
+    """
     results = [r for r in results if isinstance(r, dict)]
+    summary = _merge(results)
+    if isinstance(planning, dict):
+        summary["planned"] = True
+        summary["num_turns"] += int(number(planning.get("num_turns")))
+        summary["duration_ms"] += int(number(planning.get("duration_ms")))
+        summary["total_cost_usd"] = (summary["total_cost_usd"] or 0) + number(planning.get("total_cost_usd"))
+    return summary
+
+
+def _merge(results: list[dict]) -> dict:
     return {
         "model": sanitize.plain_line(str(results[-1].get("model", "unknown")), 60) if results else "unknown",
         "attempts": len(results),
@@ -59,6 +73,7 @@ def run_line(agent: dict) -> str:
     attempts = int(number(agent.get("attempts")))
     parts = [
         f"model `{agent.get('model', 'unknown')}`",
+        *(["a plan"] if agent.get("planned") else []),
         f"{attempts} attempt{'s' if attempts != 1 else ''}",
         f"{int(number(agent.get('num_turns')))} turns",
         f"{seconds / 60:.1f} min" if seconds else "time unknown",
@@ -178,6 +193,7 @@ def main(argv: list[str]) -> int:
         command = commands.add_parser(name)
         command.add_argument("--task", type=Path, required=True)
         command.add_argument("--result", type=Path, action="append", default=[], help="one per attempt, in order")
+        command.add_argument("--planning", type=Path, help="the plan step's result.json, if there was a plan")
         command.add_argument("--checks", type=Path)
         command.add_argument("--run-url", required=True)
         command.add_argument("--body-out", type=Path, required=True)
@@ -191,7 +207,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     task = load(args.task, {})
     task = task if isinstance(task, dict) else {}
-    agent = merge_results([load(path, None) for path in args.result])
+    agent = merge_results([load(path, None) for path in args.result], load(args.planning, None))
     checks = load(args.checks, [])
     if args.command == "pr":
         flags = [line for line in args.flags.read_text().splitlines() if line.strip()] if args.flags.exists() else []

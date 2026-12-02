@@ -2,8 +2,7 @@
 
 How an issue becomes work for the coding agent, and what stops an issue from steering the pipeline.
 This page grows as the steps land. Built so far: **triage**, **Gate A**, and the **coding agent's run**
-(implement, self-verify and the pull request with its evidence), and the **review agent**. A plan posted
-before the code is written is not built yet.
+(plan, implement, self-verify and the pull request with its evidence), and the **review agent**.
 
 ## Triage (step 2)
 
@@ -57,6 +56,31 @@ Work starts only when the owner adds the label `agent:go`. No model runs at this
   the Actions bot wrote. It must match its own hash and be the one approved in this run; if the newest
   one is damaged the run stops, it does not fall back to an older one. A comment by someone else that
   imitates a snapshot is ignored.
+
+## The plan (step 3)
+
+Code: [`scripts/pipeline/planning.py`](../scripts/pipeline/planning.py). A job in `gate-a.yml`.
+
+For issues that triage sized as medium or large, the agent first reads the code and says how the change
+will be made: the approach, the files, what "done" means as a checklist, the tests, and what to watch
+for. The plan is posted on the issue **before any code is written**, and handed to the attempt as
+guidance. Small issues skip this step: a plan for a one-line change costs more than it saves.
+
+- **The agent can look, not touch.** Read and search tools only, in restricted mode; nothing is edited,
+  built or run in that job. A second job with no secret posts the comment.
+- **The answer is data.** Only a JSON object with the expected fields is accepted; every string is
+  cleaned and capped; the comment is written by code. The attempt uses the plan only if its hash is the
+  one the plan job put out.
+- **A plan that cannot be made does not stop the change.** The comment says so and the attempt runs
+  without one.
+- **The plan cannot widen the task.** The attempt is told to follow it where it is right, and that it
+  changes neither the task nor what may be touched.
+- **Its cost comes out of the run's budget** (at most $0.30 of the default $1.00).
+
+The owner sees the plan on the issue while the attempt runs; it is not a second approval. Rehearsed once
+on a developer machine (2026-12-02) with a medium task ("weekly totals on the detail screen"): 7 turns,
+$0.09 on `claude-sonnet-5-5`, and a plan that named the right files and pointed out that the new section
+would sit inside a Pro-only part of the screen.
 
 ## The agent's run (steps 4 to 6)
 

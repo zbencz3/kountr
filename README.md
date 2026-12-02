@@ -37,8 +37,8 @@ flowchart LR
     classDef written fill:#0d2b12,stroke:#34C759,color:#eaffea,stroke-dasharray:4 3
     classDef gate fill:#2b2500,stroke:#FFD60A,color:#fff7cc
     class I,CI,R built
-    class T,M,V,PR,X written
-    class P,S planned
+    class T,P,M,V,PR,X written
+    class S planned
     class GA,H,GB gate
 ```
 
@@ -54,7 +54,7 @@ public GitHub API in your browser.
 | 1 Intake | Issues come in through [forms](.github/ISSUE_TEMPLATE) for bugs, features, chores and text or colour changes | built |
 | 2 Triage | A model labels the issue and scores its risk. It has no tools and cannot write. See [the agent loop](docs/agent-loop.md) | written, not run yet |
 | Gate A | Only the owner's approval starts work, and it freezes the task so later edits cannot change it | written, not run yet |
-| 3 Plan | A short plan posted on the issue before code is written | planned |
+| 3 Plan | For medium and large issues, the agent reads the code and posts a short plan on the issue before code is written | written, rehearsed locally, not run on GitHub yet |
 | 4–6 Implement, verify, PR | A coding agent with file tools only edits the code inside spend, time and attempt limits; a separate job with no secrets builds and tests its patch; the patch is checked against the protected paths, and ordinary code opens the PR with evidence | written, rehearsed locally, not run on GitHub yet |
 | 7 CI and review | Build, tests, coverage gate and secret scan on every PR, and the protected-path check on the agent's PRs; a second model compares the agent's change with the approved task and can only comment | CI built; review written, not run yet |
 | Human review | A person merges. The agent cannot | always |
