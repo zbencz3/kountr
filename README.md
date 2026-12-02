@@ -46,8 +46,8 @@ Green is built, dashed green is written but has not run yet, dashed grey is plan
 only a person can make.
 
 **Live version:** [zbencz3.github.io/kountr](https://zbencz3.github.io/kountr/) shows the same pipeline as
-a canvas, with what each step is doing right now. It is a static page ([`site/`](site)) that reads the
-public GitHub API in your browser.
+a canvas, with what each step is doing right now. It is a static page ([`site/`](site)) that reads a
+status file which a workflow refreshes whenever the pipeline moves.
 
 | Step | What happens | Status |
 |---|---|---|
