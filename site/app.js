@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, RELEASE_WORKFLOW, deriveLive, latestRun, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, RELEASE_WORKFLOW, deriveCanvas, latestRun, stateOf } from "./state.js";
 
 const API = "https://api.github.com/repos/zbencz3/kountr";
 const REFRESH_MS = 5 * 60 * 1000; // at most four requests per refresh; the API allows 60 an hour without a login
@@ -10,6 +10,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 const byId = Object.fromEntries(NODES.map((node) => [node.id, node]));
 let live = {};
+let focus = null; // the issue in flight and the step it is at, when there is one
 let selected = "release";
 
 const svg = (name, attributes = {}, text) => {
@@ -82,7 +83,7 @@ function drawCanvas() {
   NODES.forEach((node, index) => {
     const state = live[node.id]?.state ?? "idle";
     const group = svg("g", {
-      class: `node kind-${node.kind} build-${node.build} state-${state} ${node.id === selected ? "selected" : ""}`,
+      class: `node kind-${node.kind} build-${node.build} state-${state} ${node.id === selected ? "selected" : ""} ${["current", "behind", "ahead"].filter((mark) => live[node.id]?.[mark]).join(" ")}`,
       transform: `translate(${node.x} ${node.y})`,
       tabindex: 0,
       role: "button",
@@ -110,6 +111,25 @@ function drawCanvas() {
     });
     canvas.append(group);
   });
+}
+
+/** The line above the canvas: which issue is moving, and where it is. */
+function drawNow() {
+  const now = document.getElementById("now");
+  if (!focus) {
+    now.replaceChildren(html("span", "now-tag idle", "now"), html("span", "now-text", "Nothing in flight. Open an issue to start the flow."));
+    return;
+  }
+  const node = byId[focus.node];
+  const link = html("a", "now-issue", focus.issue ? `Issue #${focus.issue}` : "An issue");
+  link.href = focus.url;
+  now.replaceChildren(
+    html("span", `now-tag state-${focus.state}`, "now"),
+    link,
+    html("span", "now-text", focus.title),
+    html("span", "now-step", `step ${node.number} · ${node.title}`),
+    html("span", "now-detail", focus.detail),
+  );
 }
 
 // ---------------------------------------------------------------------------------- details
@@ -201,7 +221,8 @@ async function refresh() {
       jobsOf(latestRun(runs, RELEASE_WORKFLOW)),
       jobsOf(latestRun(runs, AGENT_WORKFLOW)),
     ]);
-    live = deriveLive({ runs, releaseJobs, agentJobs, issues });
+    ({ live, focus } = deriveCanvas({ runs, releaseJobs, agentJobs, issues }));
+    if (focus) selected = focus.node;
     drawRuns(runs);
     problem.hidden = true;
     stamp.textContent = `live from GitHub · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
@@ -210,6 +231,7 @@ async function refresh() {
     problem.hidden = false;
     stamp.textContent = "live status unavailable";
   }
+  drawNow();
   drawCanvas();
   drawDetails();
 }

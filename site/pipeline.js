@@ -20,7 +20,7 @@ export const NODES = [
     links: [{ label: "Issue forms", href: `${REPO}/issues/new/choose` }],
   },
   {
-    id: "triage", number: "2", title: "Triage", kind: "step", build: "written", x: column(1), y: TOP,
+    id: "triage", number: "2", title: "Triage", kind: "step", build: "built", x: column(1), y: TOP,
     summary: "A small model labels the issue and scores its risk.",
     facts: [
       "No tools, no write access: it returns JSON and ordinary code applies the labels.",
@@ -32,7 +32,7 @@ export const NODES = [
     ],
   },
   {
-    id: "gateA", number: "A", title: "Gate A", kind: "gate", build: "written", x: column(2), y: TOP,
+    id: "gateA", number: "A", title: "Gate A", kind: "gate", build: "built", x: column(2), y: TOP,
     summary: "The owner decides whether the agent may work on the issue. Approving freezes a snapshot of the issue; later comments cannot change the task.",
     facts: ["Only the owner's approval starts work.", "No model and no secret is involved in this step."],
     links: [
@@ -50,7 +50,7 @@ export const NODES = [
     links: [{ label: "How the agent loop works", href: file("docs/agent-loop.md") }],
   },
   {
-    id: "implement", number: "4", title: "Implement", kind: "step", build: "written", x: column(4), y: TOP,
+    id: "implement", number: "4", title: "Implement", kind: "step", build: "built", x: column(4), y: TOP,
     summary: "A coding agent edits files, with limits on spend, time, turns and attempts. Nothing it writes is built or run in this job; its work leaves as a patch file and a hash.",
     facts: [
       "File tools only: no shell, no web access.",
