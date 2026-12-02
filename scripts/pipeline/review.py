@@ -101,9 +101,26 @@ def build_messages(task: dict, diff: str) -> list[dict]:
     return [{"role": "user", "content": content}]
 
 
+def load_client():
+    """Import the model client. Imported late so the rest of this file needs only the standard library.
+
+    This script runs under `python3 -I`, which leaves out the per-user package folder, and that folder
+    is where pip puts the client on a GitHub runner. It is added back here, and only it: the current
+    directory and PYTHONPATH stay ignored.
+    """
+    import site
+
+    user_packages = site.getusersitepackages()
+    if user_packages not in sys.path:
+        site.addsitedir(user_packages)
+    import anthropic
+
+    return anthropic
+
+
 def call_model(task: dict, diff: str) -> dict:
     """Ask the model. Returns {"result": <its JSON>, "usage": {...}}. Needs ANTHROPIC_API_KEY."""
-    import anthropic  # imported here so the rest of this file needs nothing but the standard library
+    anthropic = load_client()
 
     messages = build_messages(task, diff)
     client = anthropic.Anthropic()

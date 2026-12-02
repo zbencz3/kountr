@@ -116,6 +116,34 @@ class CommentTests(unittest.TestCase):
         self.assertIn(reason, text)
 
 
+class ClientTests(unittest.TestCase):
+    def test_the_client_is_found_under_isolated_python_where_pip_put_it(self):
+        """The first review on GitHub died with "No module named 'anthropic'": -I hides the user's packages."""
+        import os
+        import site
+        import subprocess
+
+        pipeline = Path(review.__file__).parent
+        with tempfile.TemporaryDirectory() as base:
+            env = {**os.environ, "PYTHONUSERBASE": base}
+            where = subprocess.run([sys.executable, "-I", "-c", "import site; print(site.getusersitepackages())"],
+                                   env=env, capture_output=True, text=True, check=True).stdout.strip()
+            self.assertTrue(where.startswith(os.path.realpath(base)) or where.startswith(base), where)
+            Path(where).mkdir(parents=True)
+            (Path(where) / "anthropic.py").write_text("MARK = 'the stand-in client'\n")
+            code = f"import sys; sys.path.insert(0, {str(pipeline)!r}); import review; print(review.load_client().MARK)"
+            # The way the workflow starts it: isolated, so the packages are not on the path by default.
+            hidden = subprocess.run([sys.executable, "-I", "-c", "import anthropic; print(anthropic.MARK)"], env=env, capture_output=True, text=True)
+            self.assertNotIn("stand-in", hidden.stdout)
+            found = subprocess.run([sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True)
+            self.assertEqual(found.stdout.strip(), "the stand-in client", found.stderr)
+
+    def test_the_workflow_starts_the_review_isolated(self):
+        text = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "review.yml").read_text()
+        self.assertIn("python3 -I scripts/pipeline/review.py read", text)
+        self.assertIn("-r scripts/pipeline/requirements.txt", text)
+
+
 class CommandTests(unittest.TestCase):
     def run_comment(self, answer):
         with tempfile.TemporaryDirectory() as directory:
