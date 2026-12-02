@@ -9,6 +9,7 @@ name: Release
 #   tag       permission to push a tag. No Apple credentials.
 #   notes     the App Store Connect key. Sends the drafted notes as data; no model, no shell evaluation.
 #   external  the App Store Connect key, behind the approval on the testflight-external environment.
+#   notify    a Telegram bot token. It sends a fixed sentence, the tag and a link to this run.
 #   report    permission to open an issue. No Apple credentials.
 #
 # Nothing here retries an upload. A failed step stops the train and opens an issue.
@@ -375,6 +376,60 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f "$ASC_KEY_PATH"
+
+  notify:
+    name: Tell the owner on Telegram
+    # After the build is with internal testers, or as soon as the train stops. It does not wait for the
+    # external step, because that step is what waits for the owner.
+    needs: [plan, build, notes]
+    if: always() && needs.plan.outputs.skip == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: notify
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      NOTES_RESULT: ${{ needs.notes.result }}
+      EXTERNAL_GROUP: ${{ vars.EXTERNAL_TESTER_GROUP }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Send the message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "$NOTES_RESULT" != "success" ]; then state=failed
+          elif [ -n "$EXTERNAL_GROUP" ]; then state=waiting
+          else state=internal
+          fi
+          python3 -I scripts/pipeline/notify.py release --state "$state" --tag "$TAG" --run-url "$RUN_URL"
+
+  notify_external:
+    name: Tell the owner the external step is done
+    needs: [plan, external]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: notify
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Send the message
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 -I scripts/pipeline/notify.py release --state external --tag "$TAG" --run-url "$RUN_URL"
 
   report:
     name: Open an issue when the train stops

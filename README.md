@@ -55,7 +55,7 @@ public GitHub API in your browser.
 | 2 Triage | A model labels the issue and scores its risk. It has no tools and cannot write. See [the agent loop](docs/agent-loop.md) | written, not run yet |
 | Gate A | Only the owner's approval starts work, and it freezes the task so later edits cannot change it | written, not run yet |
 | 3 Plan | A short plan posted on the issue before code is written | planned |
-| 4–6 Implement, verify, PR | A coding agent with file tools only edits the code inside spend, time and round limits; its patch is checked against the protected paths, and ordinary code opens the PR with evidence | written, rehearsed locally, not run on GitHub yet |
+| 4–6 Implement, verify, PR | A coding agent with file tools only edits the code inside spend, time and attempt limits; a separate job with no secrets builds and tests its patch; the patch is checked against the protected paths, and ordinary code opens the PR with evidence | written, rehearsed locally, not run on GitHub yet |
 | 7 CI and review | Build, tests, coverage gate and secret scan on every PR, and the protected-path check on the agent's PRs; a second model reviews and can only comment | CI built, review planned |
 | Human review | A person merges. The agent cannot | always |
 | 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight. See [the release train](docs/release.md) | built |

@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Write the pull request the agent's work arrives in, or the comment that explains why there is none.
 
-    python3 scripts/pipeline/evidence.py pr      --task task.json --run run.json --name-status files.txt \
-        --flags flags.txt --run-url URL --title-out title.txt --body-out body.md
-    python3 scripts/pipeline/evidence.py failure --task task.json --run run.json --reason "..." \
+    python3 scripts/pipeline/evidence.py pr      --task task.json --result r1.json [--result r2.json] --checks checks.json \
+        --files files.json --flags flags.txt --run-url URL --title-out title.txt --body-out body.md
+    python3 scripts/pipeline/evidence.py failure --task task.json [--result ...] [--checks ...] --reason "..." \
         --run-url URL --body-out comment.md
 
-`run.json` is what the agent job recorded: the agent's own result (cost, turns, final message) and the
-result of the build and tests. Ordinary code writes every word here except the agent's final message,
-which is quoted as plain text.
+Every input is data from an earlier job. `task.json` is re-read from the approval snapshot by the caller.
+The agent's results and the check results come from jobs that handled the agent's output, so nothing in
+them is trusted: numbers are coerced, names are cleaned, and the agent's final message is shown inside
+a code fence, where Markdown does nothing.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -26,70 +28,107 @@ MAX_MESSAGE = 3000
 
 
 def quote(text: str) -> str:
-    """The agent's words as a plain-text quotation: no links that notify or fetch, no markup that hides."""
-    cleaned = sanitize.clean_text(text, MAX_MESSAGE).replace("@", "@​")
-    return "\n".join(f"> {line}" if line else ">" for line in cleaned.splitlines()) or "> (the agent left no message)"
+    """The agent's words inside a code fence: links, images, mentions and markup are all inert there."""
+    cleaned = sanitize.clean_text(text, MAX_MESSAGE)
+    return sanitize.fence(cleaned) if cleaned else "(the agent left no message)"
 
 
-def run_line(run: dict) -> str:
-    agent = run.get("agent", {})
+def number(value: object, default: float = 0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def merge_results(results: list[dict]) -> dict:
+    """One summary for all attempts: turns, time and cost added up, the last attempt's message."""
+    results = [r for r in results if isinstance(r, dict)]
+    return {
+        "model": sanitize.plain_line(str(results[-1].get("model", "unknown")), 60) if results else "unknown",
+        "attempts": len(results),
+        "num_turns": int(sum(number(r.get("num_turns")) for r in results)),
+        "duration_ms": int(sum(number(r.get("duration_ms")) for r in results)),
+        "total_cost_usd": sum(number(r.get("total_cost_usd")) for r in results) if results else None,
+        "result": str(results[-1].get("result", "")) if results else "",
+    }
+
+
+def run_line(agent: dict) -> str:
     cost = agent.get("total_cost_usd")
-    seconds = (agent.get("duration_ms") or 0) / 1000
+    seconds = number(agent.get("duration_ms")) / 1000
+    attempts = int(number(agent.get("attempts")))
     parts = [
         f"model `{agent.get('model', 'unknown')}`",
-        f"{agent.get('num_turns', '?')} turns",
+        f"{attempts} attempt{'s' if attempts != 1 else ''}",
+        f"{int(number(agent.get('num_turns')))} turns",
         f"{seconds / 60:.1f} min" if seconds else "time unknown",
         f"${cost:.2f}" if isinstance(cost, (int, float)) else "cost unknown",
     ]
     return ", ".join(parts)
 
 
-def checks_table(run: dict) -> str:
-    checks = run.get("checks", [])
-    if not checks:
+def checks_table(checks: object) -> str:
+    if not isinstance(checks, list) or not checks:
         return "No checks were recorded."
     rows = ["| Check | Result |", "|---|---|"]
     for check in checks:
-        mark = "passed" if check.get("passed") else "**failed**"
-        detail = sanitize.plain_line(check.get("detail", ""), 160)
-        rows.append(f"| {sanitize.plain_line(check.get('name', ''), 60)} | {mark}{' (' + detail + ')' if detail else ''} |")
+        if not isinstance(check, dict):
+            continue
+        mark = "passed" if check.get("passed") is True else "**failed**"
+        detail = sanitize.plain_line(str(check.get("detail", "")), 160)
+        rows.append(f"| {sanitize.plain_line(str(check.get('name', '')), 60)} | {mark}{' (' + detail + ')' if detail else ''} |")
     return "\n".join(rows)
 
 
-def files_list(name_status: str) -> str:
-    verbs = {"A": "added", "M": "changed", "D": "deleted", "R": "renamed"}
+def files_list(files: object) -> str:
+    verbs = {"A": "added", "M": "changed", "D": "deleted", "R": "renamed", "C": "copied"}
     lines = []
-    for line in name_status.splitlines():
-        parts = line.split("\t")
-        if len(parts) >= 2 and parts[0]:
-            lines.append(f"- `{parts[-1]}` ({verbs.get(parts[0][0], parts[0])})")
+    for entry in files if isinstance(files, list) else []:
+        if isinstance(entry, list) and len(entry) == 2:
+            name = str(entry[1]).replace("`", "?")
+            lines.append(f"- `{name}` ({verbs.get(str(entry[0])[:1], 'changed')})")
     return "\n".join(lines) or "- (no files)"
 
 
+def task_fields(task: dict) -> dict:
+    """The task as shown in a comment: an integer, a hex string and a plain name."""
+    sha = str(task.get("sha256", ""))
+    return {
+        "number": int(number(task.get("number"))),
+        "title": sanitize.plain_line(str(task.get("title", "")), 100),
+        "sha": sha[:12] if re.fullmatch(r"[0-9a-f]{64}", sha) else "unknown",
+        "approved_by": sanitize.plain_line(str(task.get("approved_by", "")), 40) or "the owner",
+    }
+
+
 def pr_title(task: dict) -> str:
-    return sanitize.plain_line(task["title"], 100) or f"Changes for issue {task['number']}"
+    shown = task_fields(task)
+    return shown["title"] or f"Changes for issue {shown['number']}"
 
 
-def pr_body(task: dict, run: dict, name_status: str, flags: list[str], run_url: str) -> str:
+def pr_body(task: dict, agent: dict, checks: object, files: object, flags: list[str], run_url: str) -> str:
+    shown = task_fields(task)
     sections = [
         PR_MARKER,
-        f"Closes #{task['number']}.",
+        f"Closes #{shown['number']}.",
         "",
         "This pull request was written by the coding agent from the approved task below. "
         "It cannot merge itself; a person reviews and merges.",
         "",
         "## Task",
-        f"Issue #{task['number']}, as approved by {task.get('approved_by', 'the owner')} "
-        f"(snapshot `{task['sha256'][:12]}`).",
+        f"Issue #{shown['number']}, as approved by {shown['approved_by']} (snapshot `{shown['sha']}`).",
         "",
         "## What changed, in the agent's words",
-        quote(run.get("agent", {}).get("result", "")),
+        quote(agent.get("result", "")),
         "",
         "## Files",
-        files_list(name_status),
+        files_list(files),
         "",
         "## Checks run before this was opened",
-        checks_table(run),
+        checks_table(checks),
+        "",
+        "These ran in a job that builds and runs the agent's code, so treat them as the agent's own report. "
+        "The required CI checks on this pull request are the independent result.",
         "",
         "## Where a reviewer should look",
     ]
@@ -98,11 +137,11 @@ def pr_body(task: dict, run: dict, name_status: str, flags: list[str], run_url: 
     else:
         sections.append("- No existing test was edited or removed.")
     sections.append("- Does the change do what the task asks, and nothing else?")
-    sections.extend(["", "## Run", f"{run_line(run)}. [Run log]({run_url})."])
+    sections.extend(["", "## Run", f"{run_line(agent)}. [Run log]({run_url})."])
     return "\n".join(sections) + "\n"
 
 
-def failure_comment(task: dict, run: dict, reason: str, run_url: str) -> str:
+def failure_comment(task: dict, agent: dict, checks: object, reason: str, run_url: str, pushed: bool) -> str:
     lines = [
         FAILURE_MARKER,
         "### The agent did not produce a pull request",
@@ -110,16 +149,26 @@ def failure_comment(task: dict, run: dict, reason: str, run_url: str) -> str:
         f"**Why:** {sanitize.plain_line(reason, 400)}",
         "",
         "Checks:",
-        checks_table(run),
+        checks_table(checks),
         "",
         "The agent's last message:",
-        quote(run.get("agent", {}).get("result", "")),
+        quote(agent.get("result", "")),
         "",
-        f"Run: {run_line(run)}. [Run log]({run_url}).",
+        f"Run: {run_line(agent)}. [Run log]({run_url}).",
         "",
-        "The issue is handed back to a person (`needs-human`). Nothing was pushed.",
+        "The issue is handed back to a person (`needs-human`). "
+        + ("A branch was pushed but the pull request could not be opened; see the run log." if pushed else "Nothing was pushed."),
     ]
     return "\n".join(lines) + "\n"
+
+
+def load(path: Path | None, default: object) -> object:
+    if path is None or not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text())
+    except ValueError:
+        return default
 
 
 def main(argv: list[str]) -> int:
@@ -128,24 +177,28 @@ def main(argv: list[str]) -> int:
     for name in ("pr", "failure"):
         command = commands.add_parser(name)
         command.add_argument("--task", type=Path, required=True)
-        command.add_argument("--run", type=Path, required=True)
+        command.add_argument("--result", type=Path, action="append", default=[], help="one per attempt, in order")
+        command.add_argument("--checks", type=Path)
         command.add_argument("--run-url", required=True)
         command.add_argument("--body-out", type=Path, required=True)
         if name == "pr":
-            command.add_argument("--name-status", type=Path, required=True)
+            command.add_argument("--files", type=Path, required=True)
             command.add_argument("--flags", type=Path, required=True)
             command.add_argument("--title-out", type=Path, required=True)
         else:
             command.add_argument("--reason", required=True)
+            command.add_argument("--pushed", action="store_true")
     args = parser.parse_args(argv)
-    task = json.loads(args.task.read_text())
-    run = json.loads(args.run.read_text()) if args.run.exists() else {}
+    task = load(args.task, {})
+    task = task if isinstance(task, dict) else {}
+    agent = merge_results([load(path, None) for path in args.result])
+    checks = load(args.checks, [])
     if args.command == "pr":
         flags = [line for line in args.flags.read_text().splitlines() if line.strip()] if args.flags.exists() else []
         args.title_out.write_text(pr_title(task) + "\n")
-        args.body_out.write_text(pr_body(task, run, args.name_status.read_text(), flags, args.run_url))
+        args.body_out.write_text(pr_body(task, agent, checks, load(args.files, []), flags, args.run_url))
     else:
-        args.body_out.write_text(failure_comment(task, run, args.reason, args.run_url))
+        args.body_out.write_text(failure_comment(task, agent, checks, args.reason, args.run_url, args.pushed))
     return 0
 
 

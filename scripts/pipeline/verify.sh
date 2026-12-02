@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the app and run the unit tests, and say briefly what failed.
 #
-#   scripts/pipeline/verify.sh [--json out.json]
+#   scripts/pipeline/verify.sh [--json out.json] [--repo directory]
 #
 # Used three ways: by a person, by the agent while it works, and by the pipeline after the agent
 # finishes. Output is short on purpose: the agent reads it, and a long log would crowd out the task.
@@ -9,16 +9,26 @@
 set -uo pipefail
 
 JSON_OUT=""
-if [ "${1:-}" = "--json" ]; then JSON_OUT="${2:?--json needs a path}"; fi
+REPO=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --json) JSON_OUT="${2:?--json needs a path}"; shift 2 ;;
+    --repo) REPO="${2:?--repo needs a directory}"; shift 2 ;;
+    *) echo "unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
 
-cd "$(git rev-parse --show-toplevel)"
+# The pipeline runs this script from an untouched checkout against a second one that holds the agent's
+# changes (--repo), so the agent cannot edit the script that judges its work. python3 runs with -I so
+# that a file in the checked directory cannot pose as a standard module.
+cd "${REPO:-$(git rev-parse --show-toplevel)}"
 LOG="$(mktemp -t kountr-verify.XXXXXX)"
 DESTINATION="${KOUNTR_DESTINATION:-platform=iOS Simulator,name=iPhone 17}"
 checks=()
 failed=0
 
 record() { # <name> <passed: true|false> <detail>
-  checks+=("{\"name\": \"$1\", \"passed\": $2, \"detail\": $(python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$3")}")
+  checks+=("{\"name\": \"$1\", \"passed\": $2, \"detail\": $(python3 -I -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$3")}")
   if [ "$2" = "false" ]; then failed=1; fi
 }
 
@@ -28,7 +38,7 @@ if command -v xcodegen > /dev/null; then
 fi
 
 # 2. The What's New file must be valid JSON before the build embeds it.
-if python3 -c 'import json,sys; json.load(open("Kount/Resources/WhatsNew.json"))' 2> "$LOG"; then
+if python3 -I -c 'import json,sys; json.load(open("Kount/Resources/WhatsNew.json"))' 2> "$LOG"; then
   record "What's New file" true ""
 else
   record "What's New file" false "$(tail -n 1 "$LOG")"
@@ -53,7 +63,7 @@ if [ "$failed" -eq 0 ]; then
 fi
 
 for check in "${checks[@]}"; do
-  python3 -c 'import json,sys; c=json.loads(sys.argv[1]); print(("PASS  " if c["passed"] else "FAIL  ")+c["name"]+((": "+c["detail"]) if c["detail"] else ""))' "$check"
+  python3 -I -c 'import json,sys; c=json.loads(sys.argv[1]); print(("PASS  " if c["passed"] else "FAIL  ")+c["name"]+((": "+c["detail"]) if c["detail"] else ""))' "$check"
 done
 if [ -n "$JSON_OUT" ]; then
   printf '[%s]\n' "$(IFS=,; echo "${checks[*]}")" > "$JSON_OUT"

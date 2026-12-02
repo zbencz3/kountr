@@ -22,8 +22,8 @@ Read the file you will change and one test file that covers something similar be
 ## 2. Make the change
 
 - Put logic where it can be tested: a view model or a type in `Kount/Utilities/`, not inside a view body.
-- A new file is picked up from its folder. After adding or removing a file run `xcodegen generate`; never
-  edit `Kount.xcodeproj` by hand.
+- A new file is picked up from its folder: the project is regenerated from `project.yml` before the
+  checks run. Never edit `Kount.xcodeproj` by hand, and do not edit `project.yml`.
 - Stop if the change needs anything under "Protected areas" in `CLAUDE.md`. Say which file and why in
   your final message. Do not try a workaround.
 
@@ -54,8 +54,11 @@ and the issue number from the task. A change nobody can see gets no entry.
 
 ## 5. Check it
 
-The build and the unit tests run on their own when you finish, and you are told what failed. To run them
-yourself:
+When you work through the pipeline you have file tools only: the build and the unit tests run after you
+finish, and if they fail you get one more attempt with what they reported. Read your change once more
+before you finish, as if someone else had written it.
+
+A person working locally runs the same checks with:
 
 ```bash
 scripts/pipeline/verify.sh
