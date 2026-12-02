@@ -1,5 +1,11 @@
 [
   {
+    "date": "2026-12-02",
+    "title": "Clearer empty main screen",
+    "detail": "With no events yet, the main screen now says \"Tap + to count your first thing\" so it's clear what to do next.",
+    "issue": 17
+  },
+  {
     "date": "2026-12-01",
     "title": "What's New",
     "detail": "This screen. Every change that ships is listed here, newest first."
