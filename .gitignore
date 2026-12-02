@@ -27,7 +27,9 @@ fastlane/screenshots/**/*.png
 fastlane/test_output
 
 # Claude Code local state
-.claude/
+# Local Claude Code state stays out of git; the project's shared skills are tracked.
+.claude/*
+!.claude/skills/
 
 # Private, machine-local agent instructions (never committed)
 CLAUDE.local.md

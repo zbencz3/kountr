@@ -1,0 +1,18 @@
+# Everything is the owner's. The paths below are also on the agent's protected list
+# (scripts/pipeline/protected_paths.py): the agent's work is stopped before it is pushed
+# if it touches them, and a change to them by anyone needs the owner's review.
+*                                   @zbencz3
+
+/.github/                           @zbencz3
+/scripts/                           @zbencz3
+/site/                              @zbencz3
+/.claude/                           @zbencz3
+/CLAUDE.md                          @zbencz3
+/project.yml                        @zbencz3
+/Shared/Models/                     @zbencz3
+/Shared/SharedModelContainer.swift  @zbencz3
+/Kount/Services/PurchaseManager.swift   @zbencz3
+/Kount/Services/BiometricsManager.swift @zbencz3
+/Kount/Utilities/ProGate.swift      @zbencz3
+*.entitlements                      @zbencz3
+*.storekit                          @zbencz3
