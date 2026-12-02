@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, OWNER_STEPS, RELEASE_START, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, releaseOffer, stateOf, withReleaseOffer } from "./state.js";
+import { AGENT_WORKFLOW, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, OWNER_STEPS, RELEASE_START, releaseOffer, releaseRow, stateOf, withReleaseOffer } from "./state.js";
 
 const STATUS_FILE = "status.json";
 const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
@@ -15,6 +15,7 @@ let offer = null; // a release worth starting, when main is ahead of the newest 
 let last = null; // the newest finished agent run, shown when nothing is in flight
 let shownAt = null; // when the status on screen was written; null until one has loaded
 let focus = null; // the issue in flight and the step it is at, when there is one
+let release = null; // a release under way, if any
 let rows = []; // every issue in the pipeline, when there are several
 let followed = null; // the issue the reader picked from that list; null follows the pipeline's own choice
 let status = null; // the last status file that loaded
@@ -138,6 +139,14 @@ function drawCanvas() {
 function drawNow() {
   const now = document.getElementById("now");
   if (!focus) {
+    if (release) {
+      const node = byId[release.node];
+      const link = html("a", "now-issue", release.title);
+      link.href = release.url;
+      now.replaceChildren(html("span", `now-tag state-${release.state}`, "now"), link,
+        html("span", "now-step", node.kind === "gate" ? node.title : `step ${node.number} · ${node.title}`), html("span", "now-detail", release.detail));
+      return;
+    }
     const parts = [html("span", "now-tag idle", "now"), html("span", "now-text", "Nothing in flight. Open an issue to start the flow.")];
     if (last) {
       const link = html("a", "now-issue", last.issue ? `issue #${last.issue}` : "an issue");
@@ -172,15 +181,20 @@ function drawFlights() {
     const node = byId[row.node];
     const button = html("button", `flight state-${row.state}`);
     button.type = "button";
-    button.setAttribute("aria-pressed", String(focus?.issue === row.issue));
+    button.setAttribute("aria-pressed", String(row.issue !== null && focus?.issue === row.issue));
     button.append(
       html("span", "dot"),
-      html("span", "flight-issue", row.issue ? `#${row.issue}` : "#?"),
+      html("span", "flight-issue", row.issue ? `#${row.issue}` : row === release ? "build" : "#?"),
       html("span", "flight-title", row.title),
       html("span", "flight-step", node.kind === "gate" ? node.title : `${node.number} · ${node.title}`),
       html("span", "flight-detail", row.short ?? row.detail),
     );
-    button.addEventListener("click", () => { followed = row.issue; show(); });
+    const isRelease = row === release; // decided now: show() below builds a new row object
+    button.addEventListener("click", () => {
+      followed = row.issue;
+      show();
+      if (isRelease) { selected = row.node; drawCanvas(); drawDetails(); } // the release is not an issue: show its step
+    });
     const item = html("li");
     item.append(button);
     return item;
@@ -191,7 +205,8 @@ function drawFlights() {
 function show() {
   if (status) {
     ({ live, focus } = deriveCanvas(status));
-    rows = inFlight(status);
+    release = releaseRow(status);
+    rows = [...inFlight(status), ...(release ? [release] : [])];
     const picked = followed === null ? null : canvasFor(status, followed);
     if (picked) ({ live, focus } = picked);
     else followed = null; // nothing picked, or it left the pipeline: the pipeline's own choice

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, openCounts, OWNER_STEPS, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, openCounts, OWNER_STEPS, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseRow, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -541,4 +541,27 @@ test("the merge step leads to the pull request itself", async () => {
 
   const { NODES } = await import("../pipeline.js");
   assert.deepEqual(OWNER_STEPS.filter((id) => id !== "release").sort(), NODES.filter((node) => node.kind === "gate").map((node) => node.id).sort());
+});
+
+test("a release under way stays visible while an issue is followed", () => {
+  // The owner started a release while issue 36 was being checked: the Release step said "up next".
+  const releasing = run("Release", "in_progress", null, "2026-12-02T14:40:39Z");
+  const jobs = [job("Plan the build", "completed", "success"), job("Archive, sign and upload", "in_progress")];
+  const data = { runs: [releasing, agentRun("in_progress", null, "Issue #36")], releaseJobs: jobs, agentJobs: checking, issues: [numbered(36, "Haptics", "agent:queued")] };
+  const { live, focus } = deriveCanvas(data);
+  assert.deepEqual([focus.issue, focus.node], [36, "verify"]);
+  assert.deepEqual([live.release.state, live.release.ahead, live.release.url], ["running", undefined, releasing.html_url]);
+  assert.equal(live.pr.short, "up next");
+  assert.deepEqual(releaseRow(data), { issue: null, title: "Release to TestFlight", url: releasing.html_url, node: "release", state: "running", detail: "building, signing and uploading" });
+});
+
+test("the release row follows the release to Gate B and beyond, and goes when it is over", () => {
+  const built = ["Plan the build", "Archive, sign and upload", "Tag the released commit", "Wait for processing and set the tester notes"].map((name) => job(name, "completed", "success"));
+  const waiting = releaseRow({ runs: [run("Release", "waiting", null, "2026-12-02T14:40:39Z")], releaseJobs: [...built, job("Offer the build to external testers", "waiting")] });
+  assert.deepEqual([waiting.node, waiting.state, waiting.short], ["gateB", "waiting", "needs approval"]);
+  const offering = releaseRow({ runs: [run("Release", "in_progress", null, "2026-12-02T14:40:39Z")], releaseJobs: [...built, job("Offer the build to external testers", "in_progress")] });
+  assert.deepEqual([offering.node, offering.state], ["external", "running"]);
+  assert.equal(releaseRow({ runs: [run("Release", "completed", "success", "2026-12-02T14:40:39Z")], releaseJobs: built }), null);
+  assert.equal(releaseRow({ runs: [run("Release", "completed", "skipped", "2026-12-02T14:50:00Z")], releaseJobs: [] }), null);
+  assert.equal(releaseRow({ runs: [], releaseJobs: [] }), null);
 });
