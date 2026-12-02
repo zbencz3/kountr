@@ -74,7 +74,7 @@ Create named events, tap to count them, see the history as charts.
 
 ## Working on it
 
-Requirements: Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requirements: Xcode 27.2 (what CI uses; Xcode 26 also builds it) and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 xcodegen generate

@@ -61,9 +61,9 @@ on:
 permissions: {}
 
 env:
-  XCODE_APP: /Applications/Xcode_26.6.app
+  XCODE_APP: /Applications/Xcode_27.2.app
   SIMULATOR_NAME: iPhone 17
-  SIMULATOR_RUNTIME: iOS-26-5
+  SIMULATOR_RUNTIME: iOS-27-2
   XCODEGEN_VERSION: 2.44.1
   XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
   CLAUDE_CODE_VERSION: 2.1.333
@@ -205,7 +205,7 @@ jobs:
     name: Check the agent's changes
     needs: agent
     if: needs.agent.outputs.ok == 'true' && needs.agent.outputs.patch_sha256 != ''
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 35
     # No environment and no secrets: this job builds and runs code the agent wrote.
     permissions:
