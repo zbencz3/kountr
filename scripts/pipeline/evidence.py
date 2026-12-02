@@ -57,7 +57,37 @@ def merge_results(results: list[dict], planning: dict | None = None) -> dict:
     return summary
 
 
+CONTEXT_PATH = re.compile(r"(CLAUDE\.md|\.claude/skills/[A-Za-z0-9._/-]{1,120}|docs/product/[A-Za-z0-9._/-]{1,120})")
+
+
 def _merge(results: list[dict]) -> dict:
+    merged = _totals(results)
+    # Recorded only when the runs were traced; the key is left out otherwise, so "not recorded" differs from "none".
+    if any("context_read" in r for r in results):
+        seen = []
+        for r in results:
+            for path in r.get("context_read") or [] if isinstance(r.get("context_read"), list) else []:
+                if isinstance(path, str) and CONTEXT_PATH.fullmatch(path) and ".." not in path.split("/") and path not in seen:
+                    seen.append(path)
+        merged["context_read"] = seen
+    return merged
+
+
+def context_section(agent: dict) -> str:
+    """Which product and project context the agent opened. Empty when it was not recorded."""
+    if "context_read" not in agent:
+        return ""
+    read = agent["context_read"]
+    lines = ["## Context the agent read"]
+    if read:
+        lines.extend(f"- `{path}`" for path in read)
+    else:
+        lines.append("- None of `CLAUDE.md`, the `kountr-change` skill or `docs/product/`. Worth checking that the change "
+                     "follows the product's words and design rules.")
+    return "\n".join(lines + [""])
+
+
+def _totals(results: list[dict]) -> dict:
     return {
         "model": sanitize.plain_line(str(results[-1].get("model", "unknown")), 60) if results else "unknown",
         "attempts": len(results),
@@ -185,6 +215,9 @@ def pr_body(task: dict, agent: dict, checks: object, files: object, flags: list[
     pictures = screens_section(screens)
     if pictures:
         sections.append(pictures)
+    context = context_section(agent)
+    if context:
+        sections.append(context)
     sections.append("## Where a reviewer should look")
     if flags:
         sections.extend(f"- {sanitize.plain_line(flag, 200)}" for flag in flags)
