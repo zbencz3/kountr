@@ -185,6 +185,13 @@ what "done" means. The proposal is posted as a hash-checked comment; nothing is 
 feature, and starts triage on each. From there each task is an ordinary issue: the agent works on it only
 after the owner's own `agent:go` (`spec.yml`, `breakdown.py`).
 
+**The weekly report.** Every Monday `weekly.yml` posts an issue (label `weekly-report`) for the last seven
+days: agent runs, pull requests opened and merged, the first-attempt pass rate with its interval, the model
+spend, what waits for review, every run without a pull request by reason, and one recommendation. It is
+written by fixed rules from the ledger, not by a model, so it costs nothing and claims nothing the numbers do
+not show. The recommendation is the first rule that applies: pipeline faults first, then review piling up,
+then a low first-pass rate; with too few runs it says so.
+
 Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens

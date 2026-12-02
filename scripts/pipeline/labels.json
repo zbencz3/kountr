@@ -16,6 +16,7 @@
   {"name": "spec:go", "color": "0A84FF", "description": "The owner asked for this feature to be broken into tasks"},
   {"name": "spec:approved", "color": "0A84FF", "description": "The owner approved the proposed tasks; they are created as issues"},
   {"name": "from-spec", "color": "8E8E93", "description": "Created from an approved feature breakdown"},
+  {"name": "weekly-report", "color": "8E8E93", "description": "The pipeline's weekly report, written by fixed rules"},
   {"name": "area:ui", "color": "5E5CE6", "description": "Screens and visual design"},
   {"name": "area:widget", "color": "5E5CE6", "description": "Widgets and Live Activities"},
   {"name": "area:data", "color": "5E5CE6", "description": "Models, import and export"},
