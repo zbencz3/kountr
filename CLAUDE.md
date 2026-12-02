@@ -101,6 +101,18 @@ Reading test results:
 
 Conventional commits, one concern per commit: `feat|fix|refactor|chore|docs|test: short description`.
 
+## What's New
+
+The app's What's New screen (Settings → What's New) lists every change that ships. It is fed by
+`Kount/Resources/WhatsNew.json`, newest first.
+
+- A change a user can see adds one entry at the top of that file, in the same pull request:
+  `date` (`yyyy-MM-dd`), `title` (at most 60 characters), `detail` (at most 200), and `issue` (the issue
+  number) when the change came from an issue.
+- Write it for a user of the app, in plain words: what is different for them, not how it was done.
+- A change with nothing to see (refactoring, tests, the pipeline) adds no entry.
+- `KountTests/WhatsNewTests.swift` checks the file. Do not change those tests to make an entry pass.
+
 ## Protected areas
 
 These need the owner's explicit approval. An agent must not change them as part of another task; if a task

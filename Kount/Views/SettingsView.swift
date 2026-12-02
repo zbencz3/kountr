@@ -257,6 +257,26 @@ struct SettingsView: View {
                 .foregroundStyle(KountColors.textSecondary)
 
             VStack(spacing: 0) {
+                NavigationLink {
+                    WhatsNewView()
+                } label: {
+                    HStack {
+                        Image(systemName: "sparkles")
+                            .foregroundStyle(KountColors.accentGreen)
+                            .frame(width: 24)
+                        Text("What's New")
+                            .font(KountFonts.body)
+                            .foregroundStyle(KountColors.textPrimary)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12))
+                            .foregroundStyle(KountColors.textTertiary)
+                    }
+                    .padding(16)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("whatsNewRow")
+                Divider().background(KountColors.cardBorder)
                 settingsRow(icon: "info.circle", title: "Version", value: appVersion)
                 Divider().background(KountColors.cardBorder)
                 settingsRow(icon: "hammer", title: "Build", value: buildNumber)
