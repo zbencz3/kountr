@@ -38,6 +38,7 @@
 		852730681D2FA24046289ACD /* SharedModelContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52BF8DBD72BF8E79D6D3B4D /* SharedModelContainer.swift */; };
 		88230BA9AA89E1ECADCFBEB8 /* EventDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09215D7173E846AB8A98F37C /* EventDetailView.swift */; };
 		882560A867FF121D7864B160 /* KountrActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03E71667710F73FED53C03A4 /* KountrActivityAttributes.swift */; };
+		88AA0878C35AC12E768467E0 /* ScreenshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACE37C010CA33879AD155EEA /* ScreenshotTests.swift */; };
 		896A68EA71F769F657A2C6F8 /* EventEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B497252CEF604997F5F81829 /* EventEntity.swift */; };
 		8A954AFCD316023707814169 /* KountrIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82AFA90C73A13D6949674D32 /* KountrIntents.swift */; };
 		8CF2DF325D43AA46DE23B14C /* TrackedEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6B099C23F94C52394AB7285 /* TrackedEvent.swift */; };
@@ -164,6 +165,7 @@
 		AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPickerGrid.swift; sourceTree = "<group>"; };
 		ABCB8970BD8E01F781C58471 /* ChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartView.swift; sourceTree = "<group>"; };
 		AC1105DE03BBC73DAB801A56 /* WhatsNew.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = WhatsNew.json; sourceTree = "<group>"; };
+		ACE37C010CA33879AD155EEA /* ScreenshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTests.swift; sourceTree = "<group>"; };
 		B07CE21D319D973A6F284213 /* ActivityShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityShareSheet.swift; sourceTree = "<group>"; };
 		B1963220050FC1647EAD28D4 /* BiometricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricsTests.swift; sourceTree = "<group>"; };
 		B1A5D97D9D24F69FE716DD11 /* KountApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountApp.swift; sourceTree = "<group>"; };
@@ -396,6 +398,7 @@
 			isa = PBXGroup;
 			children = (
 				30B30C6B98D2AF23280340E2 /* KountUITests.swift */,
+				ACE37C010CA33879AD155EEA /* ScreenshotTests.swift */,
 			);
 			path = KountUITests;
 			sourceTree = "<group>";
@@ -642,6 +645,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				BF1661024666CC37BAB9749F /* KountUITests.swift in Sources */,
+				88AA0878C35AC12E768467E0 /* ScreenshotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
