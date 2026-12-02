@@ -10,6 +10,7 @@
   {"name": "agent:go", "color": "0A84FF", "description": "Gate A: the owner approved this issue for the agent"},
   {"name": "agent:queued", "color": "0A84FF", "description": "Approved and frozen; waiting for the agent"},
   {"name": "agent:pr-open", "color": "0A84FF", "description": "The agent opened a pull request for this issue"},
+  {"name": "agent:revise", "color": "FBCA04", "description": "The owner asked for changes; the agent revises its pull request"},
   {"name": "agent:rejected", "color": "8E8E93", "description": "The owner decided the agent will not take this"},
   {"name": "area:ui", "color": "5E5CE6", "description": "Screens and visual design"},
   {"name": "area:widget", "color": "5E5CE6", "description": "Widgets and Live Activities"},

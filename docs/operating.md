@@ -18,6 +18,9 @@ in [agent-loop.md](agent-loop.md) and [release.md](release.md).
    screenshots. A second model comments on it. If there is no pull request, the issue gets a comment
    saying why.
 5. **Review and merge** the pull request like any other. Use "Create a merge commit".
+   **Not quite right?** Review it with "Request changes" and say what to change, in the review text or as
+   line comments. The agent revises the same pull request (at most twice; then it is yours). Comments
+   without "Request changes" are not sent to the agent.
 6. **Release:** Actions → Release → Run workflow, on `main`. The build reaches internal TestFlight testers
    in about six minutes.
 
