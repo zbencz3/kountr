@@ -75,19 +75,21 @@ jobs:
       - name: Pipeline site tests
         run: node --test site/tests/state.test.mjs
 
-  test:
-    name: Build and unit tests (Xcode 26)
-    runs-on: macos-26
-    timeout-minutes: 25
+  changes:
+    name: Does this change need the app built?
+    # Decided on Linux, which starts in seconds: a pull request that only touches the pipeline, the
+    # documentation or the status page then never waits for a Mac.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Two commits: on a pull request HEAD is the merge commit and HEAD^1 the base branch tip,
-          # which the coverage gate reads without needing credentials or the network.
+          # Two commits: on a pull request HEAD is the merge commit and HEAD^1 the base branch tip.
           fetch-depth: 2
           persist-credentials: false
-
-      - name: Does this change need the app built?
+      - name: Apply the base branch's rule
         id: changes
         env:
           IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
@@ -105,19 +107,30 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Nothing to build
-        # This job is a required check, so it still has to finish green when the build is skipped.
-        if: steps.changes.outputs.build != 'true'
-        run: echo "No file that can affect the app changed. The build, the tests and the coverage gate were skipped." >> "$GITHUB_STEP_SUMMARY"
+  test:
+    name: Build and unit tests (Xcode 26)
+    needs: changes
+    # A required check. Skipped only when the rule said, in so many words, that nothing can affect the
+    # app; GitHub counts a skipped required check as passed. If the job above failed or was cancelled,
+    # its answer is empty and this job builds.
+    if: always() && needs.changes.outputs.build != 'false'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Two commits: on a pull request HEAD is the merge commit and HEAD^1 the base branch tip,
+          # which the coverage gate reads without needing credentials or the network.
+          fetch-depth: 2
+          persist-credentials: false
+
 
       - name: Select Xcode
-        if: steps.changes.outputs.build == 'true'
         run: |
           sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
 
       - name: Install XcodeGen (pinned, checksum verified)
-        if: steps.changes.outputs.build == 'true'
         run: |
           curl -sSfL -o xcodegen.zip \
             "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
@@ -127,7 +140,6 @@ jobs:
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: The committed Xcode project matches project.yml
-        if: steps.changes.outputs.build == 'true'
         run: |
           xcodegen generate
           if ! git diff --exit-code -- Kount.xcodeproj; then
@@ -140,7 +152,6 @@ jobs:
         # device by name before it has done so fails or hangs. So the device is found here (which also
         # wakes the service) and xcodebuild gets its identifier. Booting takes about two minutes and the
         # build does not need it, so the boot is started here and waited for after the build.
-        if: steps.changes.outputs.build == 'true'
         timeout-minutes: 5
         run: |
           udid="$(python3 scripts/find_simulator.py "$SIMULATOR_NAME" "$SIMULATOR_RUNTIME")"
@@ -149,7 +160,6 @@ jobs:
           nohup xcrun simctl boot "$udid" > /dev/null 2>&1 &
 
       - name: Build
-        if: steps.changes.outputs.build == 'true'
         timeout-minutes: 15
         run: |
           set -o pipefail
@@ -160,12 +170,10 @@ jobs:
             > "$RUNNER_TEMP/xcodebuild.log" 2>&1
 
       - name: Wait for the simulator
-        if: steps.changes.outputs.build == 'true'
         timeout-minutes: 8
         run: xcrun simctl bootstatus "$SIMULATOR_UDID" -b
 
       - name: Test
-        if: steps.changes.outputs.build == 'true'
         timeout-minutes: 10
         env:
           # Passed to the test process as KOUNTR_SKIP_STOREKIT_PURCHASES. Buying through a StoreKit
@@ -184,7 +192,7 @@ jobs:
           # Never trust a summary line alone: xcodebuild's own exit status decides.
 
       - name: Test summary
-        if: always() && steps.changes.outputs.build == 'true'
+        if: always()
         run: |
           {
             echo "## Unit tests"
@@ -201,7 +209,6 @@ jobs:
           fi
 
       - name: Coverage gate
-        if: steps.changes.outputs.build == 'true'
         env:
           IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
         run: |
@@ -223,7 +230,7 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Keep the result bundle when something failed
-        if: failure() && steps.changes.outputs.build == 'true'
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-results
@@ -238,7 +245,8 @@ jobs:
     # What the change looks like, for the reviewer: three screens captured by a UI test and kept as an
     # artifact. Not a required check: a UI test on a hosted runner can be slow or flaky, and a missing
     # picture must not block a merge.
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: always() && github.event_name == 'pull_request' && needs.changes.outputs.build != 'false'
     runs-on: macos-26
     timeout-minutes: 25
     continue-on-error: true
@@ -247,39 +255,19 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Does this change need the app built?
-        id: changes
-        env:
-          IS_PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
-        run: |
-          # The rule comes from the base branch, so a pull request cannot loosen it for itself.
-          # Whenever the rule cannot be read or applied, the answer is "build".
-          if [ "$IS_PULL_REQUEST" != "true" ] || ! git rev-parse --verify --quiet "HEAD^2" > /dev/null \
-             || ! git show HEAD^1:scripts/ci_changes.py > "$RUNNER_TEMP/ci_changes.py" 2> /dev/null; then
-            echo "Building: not a pull request, or the base branch has no change rule yet."
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          set -o pipefail
-          if ! git diff --name-only -z HEAD^1 HEAD | python3 -I "$RUNNER_TEMP/ci_changes.py" --github-output "$GITHUB_OUTPUT"; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Select Xcode
-        if: steps.changes.outputs.build == 'true'
         run: sudo xcode-select -s "$XCODE_APP"
       - name: Boot the simulator
-        if: steps.changes.outputs.build == 'true'
         timeout-minutes: 8
         run: |
           udid="$(python3 scripts/find_simulator.py "$SIMULATOR_NAME" "$SIMULATOR_RUNTIME")"
           xcrun simctl bootstatus "$udid" -b
           echo "KOUNTR_DESTINATION=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
       - name: Capture the screens
-        if: steps.changes.outputs.build == 'true'
         timeout-minutes: 15
         run: scripts/pipeline/screenshots.sh "$RUNNER_TEMP/screenshots"
       - name: Keep the screenshots
-        if: always() && steps.changes.outputs.build == 'true'
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screenshots

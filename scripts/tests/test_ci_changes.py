@@ -75,7 +75,17 @@ class CommandTests(unittest.TestCase):
         workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
         self.assertIn("git show HEAD^1:scripts/ci_changes.py", workflow)
         self.assertIn("build=true", workflow)  # the fallbacks
-        self.assertIn("steps.changes.outputs.build == 'true'", workflow)
+        # The decision is made in a Linux job; the macOS jobs run unless it said "false" in so many words,
+        # so a decision job that failed or was cancelled can never turn the required check into a skip.
+        decide = workflow[workflow.index("\n  changes:\n"):workflow.index("\n  test:\n")]
+        self.assertIn("runs-on: ubuntu-24.04", decide)
+        self.assertIn("build: ${{ steps.changes.outputs.build }}", decide)
+        self.assertEqual(workflow.count("needs.changes.outputs.build != 'false'"), 2)
+        test = workflow[workflow.index("\n  test:\n"):workflow.index("\n  screenshots:\n")]
+        self.assertIn("needs: changes\n", test)
+        self.assertIn("if: always() && needs.changes.outputs.build != 'false'\n", test)
+        self.assertNotIn("steps.changes", test)
+        self.assertNotIn("outputs.build == 'true'", workflow)
 
 
 if __name__ == "__main__":
