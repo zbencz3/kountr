@@ -21,6 +21,14 @@ in [agent-loop.md](agent-loop.md) and [release.md](release.md).
 6. **Release:** Actions → Release → Run workflow, on `main`. The build reaches internal TestFlight testers
    in about six minutes.
 
+## The board
+
+The GitHub Projects board **Kountr pipeline** (on the owner's profile) shows every issue in a column:
+Inbox, Triage, Needs approval, Queued, Agent working, In review, Merged, Released. The labels stay the
+source of truth; `board.yml` places every open and recently closed issue after each pipeline workflow and
+hourly. It needs a fine-grained personal token with "Projects: read and write" only, stored as
+`PROJECT_TOKEN` in the `board` environment; without it the board is simply not updated.
+
 ## Turn the agent on and off
 
 Off (stops triage and the agent at once; CI and releases keep working):
