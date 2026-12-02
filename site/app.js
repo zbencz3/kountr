@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, deriveCanvas, isRunOf, lastAgentRun, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, stateOf } from "./state.js";
 
 const STATUS_FILE = "status.json";
 const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
@@ -14,6 +14,9 @@ let live = {};
 let last = null; // the newest finished agent run, shown when nothing is in flight
 let shownAt = null; // when the status on screen was written; null until one has loaded
 let focus = null; // the issue in flight and the step it is at, when there is one
+let rows = []; // every issue in the pipeline, when there are several
+let followed = null; // the issue the reader picked from that list; null follows the pipeline's own choice
+let status = null; // the last status file that loaded
 let selected = "release";
 
 const svg = (name, attributes = {}, text) => {
@@ -149,6 +152,46 @@ function drawNow() {
   );
 }
 
+/** With several issues in the pipeline: one row each. Picking a row makes the canvas follow that issue. */
+function drawFlights() {
+  const list = document.getElementById("flights");
+  list.hidden = rows.length < 2;
+  list.replaceChildren(...(list.hidden ? [] : rows.map((row) => {
+    const node = byId[row.node];
+    const button = html("button", `flight state-${row.state}`);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(focus?.issue === row.issue));
+    button.append(
+      html("span", "dot"),
+      html("span", "flight-issue", row.issue ? `#${row.issue}` : "#?"),
+      html("span", "flight-title", row.title),
+      html("span", "flight-step", `${node.number} · ${node.title}`),
+      html("span", "flight-detail", row.short ?? row.detail),
+    );
+    button.addEventListener("click", () => { followed = row.issue; show(); });
+    const item = html("li");
+    item.append(button);
+    return item;
+  })));
+}
+
+/** Work the canvas out again from the status on hand, for the followed issue, and draw everything. */
+function show() {
+  if (status) {
+    ({ live, focus } = deriveCanvas(status));
+    rows = inFlight(status);
+    const picked = followed === null ? null : canvasFor(status, followed);
+    if (picked) ({ live, focus } = picked);
+    else followed = null; // nothing picked, or it left the pipeline: the pipeline's own choice
+    if (focus) selected = focus.node;
+    last = focus ? null : lastAgentRun(status.runs);
+  }
+  drawNow();
+  drawFlights();
+  drawCanvas();
+  drawDetails();
+}
+
 // ---------------------------------------------------------------------------------- details
 
 function drawDetails() {
@@ -231,10 +274,7 @@ async function refresh() {
     problem.hidden = false;
   };
   try {
-    const status = await readStatus();
-    ({ live, focus } = deriveCanvas(status));
-    last = focus ? null : lastAgentRun(status.runs);
-    if (focus) selected = focus.node;
+    status = await readStatus();
     drawRuns(status.runs);
     stamp.textContent = `status from GitHub · ${clock(status.at)}`;
     shownAt = status.at;
@@ -251,9 +291,7 @@ async function refresh() {
       stamp.textContent = "live status not available";
     }
   }
-  drawNow();
-  drawCanvas();
-  drawDetails();
+  show();
 }
 
 drawCanvas();

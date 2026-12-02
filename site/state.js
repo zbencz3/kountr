@@ -115,12 +115,63 @@ export function countLabelled(issues, wanted, without = []) {
 
 // The order an issue travels through the pipeline. Used to say what is behind it and what is ahead.
 export const FLOW = ["intake", "triage", "gateA", "plan", "implement", "verify", "pr", "ci", "merge", "release", "gateB", "external", "signals"];
-const AGENT_STEPS = [[FREEZE_JOB, "gateA"], ["Plan the change", "plan"], ["Agent edits the code", "implement"],
+export const TURN_JOB = "Is it this issue's turn?";
+const AGENT_STEPS = [[FREEZE_JOB, "gateA"], [TURN_JOB, "gateA"], ["Plan the change", "plan"], ["Agent edits the code", "implement"],
   ["Check the agent's changes", "verify"], ["Check the patch and open the pull request", "pr"]];
 
 const labelsOf = (item) => (item.labels ?? []).map((label) => (typeof label === "string" ? label : label.name));
 const issueNumber = (run) => Number((String(run?.display_title ?? "").match(/#(\d+)/) ?? [])[1]) || null;
 const matches = (job, name) => job.name === name || job.name.endsWith(` / ${name}`);
+
+/**
+ * The agent run to show. Several can be going at once: one does the work, and each later approval
+ * starts a short run that finds its issue is not at the front of the queue and ends. The oldest run
+ * still going is the one doing the work. With none going, it is the newest.
+ */
+export function agentRunToShow(runs) {
+  const going = (runs ?? []).filter((run) => isRunOf(run, AGENT_WORKFLOW) && run.status !== "completed")
+    .sort((a, b) => new Date(a.run_started_at ?? a.created_at) - new Date(b.run_started_at ?? b.created_at))[0];
+  return going ?? latestRun(runs, AGENT_WORKFLOW);
+}
+
+const openIssues = (issues) => (issues ?? []).filter((item) => !item.pull_request);
+const atGateA = (item) => {
+  const names = labelsOf(item);
+  return names.includes("ready-for-gate") && !["agent:go", "agent:queued", "agent:pr-open"].some((name) => names.includes(name));
+};
+
+/** Where the agent run that is going has got to, or null when none is going. */
+function agentRow({ runs, agentJobs, issues }) {
+  const open = openIssues(issues);
+  const agent = agentRunToShow(runs);
+  if (!agent || agent.status === "completed") return null;
+  // Runs started before the workflow named itself after the issue: fall back to the approved issue.
+  const issue = issueNumber(agent) ?? open.find((item) => ["agent:queued", "agent:go"].some((name) => labelsOf(item).includes(name)))?.number ?? null;
+  const title = open.find((item) => item.number === issue)?.title ?? "";
+  for (const [name, node] of AGENT_STEPS) {
+    // The last matching job wins: a second attempt comes after the first in the list.
+    const job = [...(agentJobs ?? [])].reverse().find((candidate) => matches(candidate, name));
+    if (job && job.status !== "completed") {
+      const queued = job.status === "queued" || job.status === "waiting" || job.status === "pending";
+      return { issue, title, node, state: "running", detail: queued ? "waiting for a runner" : "running now", url: agent.html_url };
+    }
+  }
+  return { issue, title, node: "pr", state: "running", detail: "finishing", url: agent.html_url };
+}
+
+/** An issue whose pull request is open: its checks, then the owner's merge. */
+function pullRequestRow(item, runs) {
+  const issue = item.number;
+  const ci = (runs ?? []).filter((run) => run.name === CI_WORKFLOW && run.head_branch === `agent/issue-${issue}`)
+    .sort((a, b) => new Date(b.run_started_at ?? b.created_at) - new Date(a.run_started_at ?? a.created_at))[0];
+  const base = { issue, title: item.title ?? "", url: ci?.html_url ?? item.html_url };
+  if (ci && ci.status !== "completed") return { ...base, node: "ci", state: "running", detail: "checks running" };
+  if (ci && stateOf(ci) === "failed") return { ...base, node: "ci", state: "failed", detail: "checks failed" };
+  return { ...base, node: "merge", state: "waiting", short: "needs your review", detail: "waiting for the owner's review" };
+}
+
+const gateRow = (item) => ({ issue: item.number, title: item.title ?? "", node: "gateA", state: "waiting", short: "needs approval",
+  detail: "waiting for the owner's approval", url: item.html_url });
 
 /**
  * The one issue the pipeline is working on right now, and the step it is at:
@@ -131,43 +182,43 @@ const matches = (job, name) => job.name === name || job.name.endsWith(` / ${name
  * the owner's merge); else an issue triage cleared that waits for the owner at Gate A.
  */
 export function findFocus({ runs, agentJobs, issues }) {
-  const open = (issues ?? []).filter((item) => !item.pull_request);
-  const titleOf = (number) => open.find((item) => item.number === number)?.title ?? "";
-
-  const agent = latestRun(runs, AGENT_WORKFLOW);
-  if (agent && agent.status !== "completed") {
-    // Runs started before the workflow named itself after the issue: fall back to the approved issue.
-    const issue = issueNumber(agent) ?? open.find((item) => ["agent:queued", "agent:go"].some((name) => labelsOf(item).includes(name)))?.number ?? null;
-    for (const [name, node] of AGENT_STEPS) {
-      // The last matching job wins: a second attempt comes after the first in the list.
-      const job = [...(agentJobs ?? [])].reverse().find((candidate) => matches(candidate, name));
-      if (job && job.status !== "completed") {
-        const queued = job.status === "queued" || job.status === "waiting" || job.status === "pending";
-        return { issue, title: titleOf(issue), node, state: "running", detail: queued ? "waiting for a runner" : "running now", url: agent.html_url };
-      }
-    }
-    return { issue, title: titleOf(issue), node: "pr", state: "running", detail: "finishing", url: agent.html_url };
-  }
-
+  const open = openIssues(issues);
+  const agent = agentRow({ runs, agentJobs, issues });
+  if (agent) return agent;
   const withPullRequest = open.filter((item) => labelsOf(item).includes("agent:pr-open")).sort((a, b) => b.number - a.number)[0];
-  if (withPullRequest) {
-    const issue = withPullRequest.number;
-    const ci = (runs ?? []).filter((run) => run.name === CI_WORKFLOW && run.head_branch === `agent/issue-${issue}`)
-      .sort((a, b) => new Date(b.run_started_at ?? b.created_at) - new Date(a.run_started_at ?? a.created_at))[0];
-    const base = { issue, title: withPullRequest.title ?? "", url: ci?.html_url ?? withPullRequest.html_url };
-    if (ci && ci.status !== "completed") return { ...base, node: "ci", state: "running", detail: "checks running" };
-    if (ci && stateOf(ci) === "failed") return { ...base, node: "ci", state: "failed", detail: "checks failed" };
-    return { ...base, node: "merge", state: "waiting", short: "needs your review", detail: "waiting for the owner's review" };
-  }
+  if (withPullRequest) return pullRequestRow(withPullRequest, runs);
+  const atGate = open.filter(atGateA).sort((a, b) => a.number - b.number)[0];
+  return atGate ? gateRow(atGate) : null;
+}
 
-  const atGate = open.filter((item) => {
+/**
+ * Every issue that is somewhere in the pipeline, one row each, oldest issue first. A row has the shape
+ * findFocus returns, so the canvas can follow any of them.
+ *
+ * An approved issue that waits for the agent says how many are ahead of it. The order of that queue is
+ * the time each issue was approved (`queued_at` in the status file), as in scripts/pipeline/agent_queue.py.
+ */
+export function inFlight({ runs, agentJobs, issues }) {
+  const open = openIssues(issues);
+  const working = agentRow({ runs, agentJobs, issues });
+  const queue = open.filter((item) => labelsOf(item).includes("agent:queued"))
+    .sort((a, b) => String(a.queued_at ?? "9999").localeCompare(String(b.queued_at ?? "9999")) || a.number - b.number)
+    .map((item) => item.number);
+  const rows = working ? [working] : [];
+  for (const item of open) {
+    if (working && item.number === working.issue) continue;
     const names = labelsOf(item);
-    return names.includes("ready-for-gate") && !["agent:go", "agent:queued", "agent:pr-open"].some((name) => names.includes(name));
-  }).sort((a, b) => a.number - b.number)[0];
-  if (atGate) {
-    return { issue: atGate.number, title: atGate.title ?? "", node: "gateA", state: "waiting", short: "needs approval", detail: "waiting for the owner's approval", url: atGate.html_url };
+    if (names.includes("agent:pr-open")) rows.push(pullRequestRow(item, runs));
+    else if (names.includes("agent:queued")) {
+      // The issue being worked on is still in the queue, at its front; if the run's issue is unknown, count it too.
+      const ahead = queue.indexOf(item.number) + (working && !queue.includes(working.issue) ? 1 : 0);
+      // It waits in front of the agent's first step, so nothing after Gate A is shown as done.
+      rows.push({ issue: item.number, title: item.title ?? "", node: "plan", state: "waiting",
+        short: ahead > 0 ? `queued, ${ahead} ahead` : "next in the queue",
+        detail: ahead > 0 ? `approved; queued for the agent, ${ahead} ahead of it` : "approved; next in the queue for the agent", url: item.html_url });
+    } else if (atGateA(item)) rows.push(gateRow(item));
   }
-  return null;
+  return rows.sort((a, b) => (a.issue ?? 0) - (b.issue ?? 0));
 }
 
 /**
@@ -212,10 +263,16 @@ export function lastAgentRun(runs) {
   return run ? { issue: issueNumber(run), state: stateOf(run), url: run.html_url, at: run.run_started_at ?? run.created_at } : null;
 }
 
-/** What the page draws: each node's own state, re-read for the issue in flight when there is one. */
+/** What the page draws: each node's own state, re-read for one issue in flight when there is one. */
 export function deriveCanvas(data) {
   const focus = findFocus(data);
   return { live: followIssue(deriveLive(data), focus), focus };
+}
+
+/** The same, for an issue the reader picked from the list; null once that issue has left the pipeline. */
+export function canvasFor(data, issue) {
+  const focus = inFlight(data).find((row) => row.issue === issue);
+  return focus ? { live: followIssue(deriveLive(data), focus), focus } : null;
 }
 
 /** Open issues and open pull requests. The issues endpoint returns pull requests too. */
@@ -280,7 +337,7 @@ export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
     live.triage = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: triage.html_url };
   }
 
-  const agent = latestRun(runs, AGENT_WORKFLOW);
+  const agent = agentRunToShow(runs);
   if (agent) {
     // The gate itself is a person's decision; the freeze job only records it.
     const frozen = stateOf((agentJobs ?? []).find((job) => job.name === FREEZE_JOB));

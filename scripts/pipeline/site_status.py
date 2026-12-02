@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_queue  # noqa: E402
 import sanitize  # noqa: E402
 
 AGENT_FILE = ".github/workflows/gate-a.yml"
@@ -56,6 +57,17 @@ def started(run: dict) -> str:
     return run.get("run_started_at") or run.get("created_at") or ""
 
 
+def agent_run_to_show(runs: list[dict]) -> dict | None:
+    """The agent run whose jobs the page shows: the oldest one still going, else the newest that did something.
+
+    Several can be going at once: one does the work, and each later approval starts a short run that
+    finds its issue is not at the front of the queue and ends. The page makes the same choice
+    (agentRunToShow in site/state.js).
+    """
+    going = sorted((run for run in runs if run.get("path") == AGENT_FILE and run.get("status") != "completed"), key=started)
+    return going[0] if going else newest(runs, lambda run: run.get("path") == AGENT_FILE)
+
+
 def newest(runs: list[dict], belongs) -> dict | None:
     """The newest run that did something; a run whose jobs were all skipped is passed over, as on the page."""
     candidates = sorted((run for run in runs if belongs(run) and run.get("conclusion") != "skipped"), key=started, reverse=True)
@@ -72,6 +84,12 @@ def build(fetch, now: datetime) -> dict:
     runs = [run for run in fetch("actions/runs?per_page=40")["workflow_runs"] if run.get("path") != OWN_FILE]
     issues = fetch("issues?state=open&per_page=100")
 
+    def queued(issue: dict) -> dict:
+        """An issue that waits for the agent also says since when, so the page can show the queue in order."""
+        if "pull_request" not in issue and any(label["name"] == agent_queue.QUEUED for label in issue["labels"]):
+            issue["queued_at"] = agent_queue.joined_at(fetch(f"issues/{issue['number']}/events?per_page=100"))
+        return issue
+
     def jobs_of(run: dict | None) -> list[dict]:
         return [trim_job(job) for job in fetch(f"actions/runs/{run['id']}/jobs?per_page=30")["jobs"]] if run else []
 
@@ -79,8 +97,8 @@ def build(fetch, now: datetime) -> dict:
         "at": now.astimezone(timezone.utc).isoformat(timespec="seconds"),
         "runs": [trim_run(run) for run in runs],
         "releaseJobs": jobs_of(newest(runs, lambda run: run.get("name") == RELEASE_NAME)),
-        "agentJobs": jobs_of(newest(runs, lambda run: run.get("path") == AGENT_FILE)),
-        "issues": [trim_issue(issue) for issue in issues],
+        "agentJobs": jobs_of(agent_run_to_show(runs)),
+        "issues": [queued(trim_issue(issue)) for issue in issues],
     }
 
 

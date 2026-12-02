@@ -82,6 +82,36 @@ class BuildTests(unittest.TestCase):
         self.assertFalse(site_status.in_flight([run(1, "Release", "waiting"), run(2, "CI", "completed", "success")]))
 
 
+class QueueTests(unittest.TestCase):
+    def test_an_issue_waiting_for_the_agent_says_since_when(self):
+        issues = [{"number": 9, "title": "Queued", "html_url": "u", "labels": [{"name": "agent:queued"}]},
+                  {"number": 8, "title": "Not queued", "html_url": "u", "labels": [{"name": "ready-for-gate"}]}]
+        asked = []
+
+        def fetch(path):
+            asked.append(path)
+            if path.startswith("actions/runs?"):
+                return {"workflow_runs": []}
+            if path.startswith("issues?"):
+                return issues
+            return [{"event": "labeled", "created_at": "2026-12-02T10:00:00Z", "label": {"name": "agent:queued"}}]
+
+        first, second = site_status.build(fetch, NOW)["issues"]
+        self.assertEqual(first["queued_at"], "2026-12-02T10:00:00Z")
+        self.assertNotIn("queued_at", second)
+        self.assertEqual([path for path in asked if "/events" in path], ["issues/9/events?per_page=100"])
+
+    def test_the_jobs_shown_are_those_of_the_run_doing_the_work(self):
+        """A later approval starts a short run that only finds it must wait; it must not hide the working run."""
+        working = run(3, "Issue #17", "in_progress", None, "2026-12-02T09:00:00Z", path=site_status.AGENT_FILE)
+        waiting = run(4, "Issue #18", "in_progress", None, "2026-12-02T09:10:00Z", path=site_status.AGENT_FILE)
+        finished = run(5, "Issue #18", "completed", "success", "2026-12-02T09:11:00Z", path=site_status.AGENT_FILE)
+        self.assertEqual(site_status.agent_run_to_show([waiting, working])["id"], 3)
+        self.assertEqual(site_status.agent_run_to_show([finished, working])["id"], 3)
+        self.assertEqual(site_status.agent_run_to_show([finished])["id"], 5)
+        self.assertIsNone(site_status.agent_run_to_show([run(1, "CI", "in_progress")]))
+
+
 class PageContractTests(unittest.TestCase):
     """The file's shape is what site/state.js reads; the names must stay in step."""
 

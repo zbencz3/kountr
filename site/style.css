@@ -106,6 +106,25 @@ button:hover { border-color: var(--green); color: var(--green); }
 .now-text { color: var(--text); overflow-wrap: anywhere; }
 .now-step { color: var(--green); font: 700 15px var(--display); }
 .now-detail { color: var(--dim); }
+.flights { list-style: none; margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line); background: rgba(5, 7, 5, 0.55); }
+.flights[hidden] { display: none; }
+.flight {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  width: 100%; margin: 0; padding: 6px 8px;
+  border: 1px solid transparent; border-radius: 6px; background: none;
+  color: var(--dim); font: 400 13px var(--mono); text-align: left; cursor: pointer;
+}
+.flight:hover { border-color: var(--line); color: var(--text); }
+.flight[aria-pressed="true"] { border-color: var(--green-deep); background: rgba(61, 255, 122, 0.06); color: var(--text); }
+.flight .dot { width: 8px; height: 8px; border-radius: 50%; background: #39443b; align-self: center; flex: none; }
+.flight.state-running .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.flight.state-waiting .dot { background: var(--yellow); }
+.flight.state-failed .dot { background: var(--red); }
+.flight-issue { color: var(--green); font-weight: 600; }
+.flight-title { flex: 1 1 14ch; min-width: 0; overflow-wrap: anywhere; }
+.flight-step { color: var(--text); font: 700 13px var(--display); }
+.flight.state-waiting .flight-detail { color: var(--yellow); }
+.flight.state-failed .flight-detail { color: var(--red); }
 .scroller { overflow-x: auto; }
 #canvas { display: block; width: 100%; min-width: 1080px; height: auto; }
 
