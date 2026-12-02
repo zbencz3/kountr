@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, FLOW, FREEZE_JOB, RELEASE_JOBS, agentStates, combine, countLabelled, deriveCanvas, deriveLive, findFocus, followIssue, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, FLOW, FREEZE_JOB, RELEASE_JOBS, agentStates, combine, countLabelled, deriveCanvas, deriveLive, findFocus, followIssue, lastAgentRun, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -401,4 +401,13 @@ test("a step after the release that is busy with an earlier release keeps its st
   const { live } = deriveCanvas({ runs: releasing, releaseJobs: jobs, agentJobs: checking, issues: [] });
   assert.equal(live.gateB.state, "waiting");
   assert.equal(live.gateB.ahead, undefined);
+});
+
+test("the newest finished agent run is offered for the idle line, and a run still going is not", () => {
+  const finished = { ...agentRun("completed", "failure"), run_started_at: "2026-12-02T08:00:00Z" };
+  const going = { ...agentRun("in_progress", null, "Issue #18"), run_started_at: "2026-12-02T09:00:00Z" };
+  assert.deepEqual(lastAgentRun([going, finished, run("CI", "completed", "success", "2026-12-02T10:00:00Z")]),
+    { issue: 17, state: "failed", url: finished.html_url, at: "2026-12-02T08:00:00Z" });
+  assert.equal(lastAgentRun([going]), null);
+  assert.equal(lastAgentRun([]), null);
 });

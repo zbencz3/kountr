@@ -116,3 +116,27 @@ class GateWorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TidyTests(unittest.TestCase):
+    TEXT = (WORKFLOWS / "tidy.yml").read_text()
+
+    def test_progress_labels_come_off_and_describing_labels_stay(self):
+        """Issue 17 closed still carrying agent:go, agent:pr-open and needs-human."""
+        import json
+        known = {label["name"] for label in json.loads((WORKFLOWS.parents[1] / "scripts" / "pipeline" / "labels.json").read_text())}
+        line = next(line for line in self.TEXT.splitlines() if line.strip().startswith("for label in"))
+        removed = set(line.split(" in ", 1)[1].rsplit(";", 1)[0].split())
+        self.assertEqual(removed, {"ready-for-gate", "needs-info", "needs-human", "agent:go", "agent:queued", "agent:pr-open"})
+        self.assertLessEqual(removed, known)
+        self.assertFalse(any(name.startswith(("type:", "area:", "size:", "risk:")) for name in removed))
+
+    def test_it_holds_one_permission_and_reads_nothing_but_the_number(self):
+        self.assertIn("types: [closed]", self.TEXT)
+        self.assertIn("permissions: {}", self.TEXT)
+        self.assertEqual(self.TEXT.count("issues: write"), 1)
+        self.assertNotIn("secrets.", self.TEXT)
+        self.assertNotIn("checkout", self.TEXT.split("jobs:")[1])
+        self.assertNotIn("github.event.issue.title", self.TEXT)
+        self.assertNotIn("github.event.issue.body", self.TEXT)
+        self.assertIn('[[ "$ISSUE" =~ ^[0-9]+$ ]]', self.TEXT)

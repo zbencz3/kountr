@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, deriveCanvas, isRunOf, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, deriveCanvas, isRunOf, lastAgentRun, stateOf } from "./state.js";
 
 const STATUS_FILE = "status.json";
 const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
@@ -11,6 +11,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 const byId = Object.fromEntries(NODES.map((node) => [node.id, node]));
 let live = {};
+let last = null; // the newest finished agent run, shown when nothing is in flight
 let shownAt = null; // when the status on screen was written; null until one has loaded
 let focus = null; // the issue in flight and the step it is at, when there is one
 let selected = "release";
@@ -127,7 +128,13 @@ function drawCanvas() {
 function drawNow() {
   const now = document.getElementById("now");
   if (!focus) {
-    now.replaceChildren(html("span", "now-tag idle", "now"), html("span", "now-text", "Nothing in flight. Open an issue to start the flow."));
+    const parts = [html("span", "now-tag idle", "now"), html("span", "now-text", "Nothing in flight. Open an issue to start the flow.")];
+    if (last) {
+      const link = html("a", "now-issue", last.issue ? `issue #${last.issue}` : "an issue");
+      link.href = last.url;
+      parts.push(html("span", "now-detail", "Last agent run:"), link, html("span", "now-detail", `${last.state === "passed" ? "finished" : last.state}, ${ago(last.at)}`));
+    }
+    now.replaceChildren(...parts);
     return;
   }
   const node = byId[focus.node];
@@ -226,6 +233,7 @@ async function refresh() {
   try {
     const status = await readStatus();
     ({ live, focus } = deriveCanvas(status));
+    last = focus ? null : lastAgentRun(status.runs);
     if (focus) selected = focus.node;
     drawRuns(status.runs);
     stamp.textContent = `status from GitHub · ${clock(status.at)}`;

@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import links  # noqa: E402
 import sanitize  # noqa: E402
 
 PR_MARKER = "<!-- kountr:evidence v1 -->"
@@ -190,7 +191,7 @@ def pr_body(task: dict, agent: dict, checks: object, files: object, flags: list[
     else:
         sections.append("- No existing test was edited or removed.")
     sections.append("- Does the change do what the task asks, and nothing else?")
-    sections.extend(["", "## Run", f"{run_line(agent)}. [Run log]({run_url})."])
+    sections.extend(["", "## Run", f"{run_line(agent)}. [Run log]({run_url}). {links.STATUS_LINK}."])
     return "\n".join(sections) + "\n"
 
 
@@ -207,7 +208,7 @@ def failure_comment(task: dict, agent: dict, checks: object, reason: str, run_ur
         "The agent's last message:",
         quote(agent.get("result", "")),
         "",
-        f"Run: {run_line(agent)}. [Run log]({run_url}).",
+        f"Run: {run_line(agent)}. [Run log]({run_url}). {links.STATUS_LINK}.",
         "",
         "The issue is handed back to a person (`needs-human`). "
         + ("A branch was pushed but the pull request could not be opened; see the run log." if pushed else "Nothing was pushed."),

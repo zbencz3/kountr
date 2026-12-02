@@ -22,6 +22,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import links  # noqa: E402
 import sanitize  # noqa: E402
 import snapshot  # noqa: E402
 
@@ -247,7 +248,7 @@ def comment(checked: dict, decision: dict, usage: dict) -> str:
     else:
         lines.append("**Ready for the owner to decide.** Work starts only if the owner adds the `agent:go` label.")
     lines.extend(["", f"<sub>Triage is an automated first read ({usage.get('model', MODEL)}, ${cost_usd(usage):.4f}). "
-                      "It cannot change code and its labels are checked against a fixed list.</sub>"])
+                      f"It cannot change code and its labels are checked against a fixed list. {links.STATUS_LINK}</sub>"])
     return "\n".join(lines)
 
 

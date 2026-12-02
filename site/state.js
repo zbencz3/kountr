@@ -206,6 +206,12 @@ export function followIssue(live, focus) {
   return followed;
 }
 
+/** The newest agent run that has finished: { issue, state, url, at }, for the line shown when nothing is in flight. */
+export function lastAgentRun(runs) {
+  const run = latestRun((runs ?? []).filter((candidate) => candidate.status === "completed"), AGENT_WORKFLOW);
+  return run ? { issue: issueNumber(run), state: stateOf(run), url: run.html_url, at: run.run_started_at ?? run.created_at } : null;
+}
+
 /** What the page draws: each node's own state, re-read for the issue in flight when there is one. */
 export function deriveCanvas(data) {
   const focus = findFocus(data);
