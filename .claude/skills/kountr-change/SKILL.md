@@ -43,7 +43,11 @@ and say so instead of deciding it yourself.
 
 ## 4. Announce it
 
-If a user of the app can see the change, add one entry at the **top** of `Kount/Resources/WhatsNew.json`:
+If a user of the app can see the change, add **one new file** in `Kount/Resources/WhatsNew/`, named
+`<today's date>-issue-<issue number>.json` (for example `2026-12-02-issue-12.json`), holding one entry.
+A change that did not come from an issue uses a short slug instead, 3 to 40 lower-case letters, digits and
+hyphens (`2026-12-02-friendlier-empty-list.json`), and leaves `issue` out of the entry.
+Do not edit any other file in that folder; the app puts the entries in order itself.
 
 ```json
 {

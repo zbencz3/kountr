@@ -202,6 +202,30 @@ button:hover { border-color: var(--green); color: var(--green); }
 .key.mark-now::before { border-color: var(--green); background: #0c2012; box-shadow: 0 0 8px var(--green); }
 .key.mark-ahead::before { border-color: #39443b; }
 
+/* ------------------------------------------------------------------ numbers */
+
+.numbers { margin-top: 20px; padding: 26px 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.numbers h2 { font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
+.numbers h3 { margin: 24px 0 8px; font: 600 12px var(--mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tile { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: rgba(5, 7, 5, 0.6); }
+.tile p { margin: 0; }
+.tile-label { color: var(--dim); font-size: 12px; }
+.tile-value { margin: 4px 0 6px !important; color: var(--text); font: 700 30px/1.1 var(--display); }
+.tile-detail { color: var(--dim); font-size: 12px; line-height: 1.45; }
+.misses ul { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.misses li { display: flex; gap: 12px; padding: 4px 0; }
+.miss-count { min-width: 2ch; color: var(--text); font-weight: 600; text-align: right; }
+.run-table { width: 100%; margin-top: 20px; border-collapse: collapse; font-size: 13px; }
+.run-table caption { margin-bottom: 8px; color: var(--dim); font: 600 12px var(--mono); letter-spacing: 0.14em; text-align: left; text-transform: uppercase; }
+.run-table th { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); color: var(--dim); font-weight: 500; text-align: left; }
+.run-table td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--line); color: var(--text); }
+.run-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.run-table tr.miss td:nth-child(3) { color: var(--dim); }
+.run-table tr.ok td:first-child::before { content: "● "; color: var(--green); }
+.run-table tr.miss td:first-child::before { content: "● "; color: #39443b; }
+.numbers-note { margin: 16px 0 0; color: var(--dim); font-size: 12px; max-width: 80ch; }
+
 /* ------------------------------------------------------------------ details and runs */
 
 .lower { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; margin-top: 20px; }

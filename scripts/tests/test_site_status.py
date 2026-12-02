@@ -133,7 +133,7 @@ class UnreleasedTests(unittest.TestCase):
     def test_pipeline_docs_and_test_changes_give_testers_nothing_new(self):
         quiet = ["site/app.js", ".github/workflows/ci.yml", "scripts/pipeline/verify.sh", "docs/product/product.md", "KountTests/WhatsNewTests.swift", "README.md"]
         self.assertFalse(site_status.unreleased(self.fetch(self.REFS, quiet))["app_changed"])
-        for path in ("Kount/Resources/WhatsNew.json", "KountWidget/KountWidget.swift", "Shared/Models/TrackedEvent.swift", "project.yml"):
+        for path in ("Kount/Resources/WhatsNew/2026-12-02-issue-35.json", "KountWidget/KountWidget.swift", "Shared/Models/TrackedEvent.swift", "project.yml"):
             self.assertTrue(site_status.unreleased(self.fetch(self.REFS, [path]))["app_changed"], path)
 
     def test_a_comparison_too_long_to_list_counts_as_an_app_change(self):

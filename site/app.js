@@ -1,6 +1,7 @@
 // Draws the pipeline canvas and fills in live state from status.json, which a workflow publishes with the page.
 // Everything from the network is written with textContent, never as HTML.
 
+import { drawMetrics } from "./metrics.js";
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
 import { AGENT_WORKFLOW, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, OWNER_STEPS, RELEASE_START, releaseOffer, releaseRow, stateOf, withReleaseOffer } from "./state.js";
 
@@ -305,6 +306,7 @@ async function refresh() {
   try {
     status = await readStatus();
     drawRuns(status.runs);
+    drawMetrics(status.metrics);
     stamp.textContent = `status from GitHub · ${clock(status.at)}`;
     shownAt = status.at;
     const age = Date.now() - new Date(status.at).getTime();
