@@ -149,6 +149,8 @@ button:hover { border-color: var(--green); color: var(--green); }
 .node.current.state-waiting .shape { stroke: var(--yellow); fill: #221c00; filter: drop-shadow(0 0 14px rgba(255, 214, 10, 0.7)); }
 .node.current.state-failed .shape { stroke: var(--red); fill: #200c0a; filter: drop-shadow(0 0 14px rgba(255, 90, 79, 0.7)); }
 .node.current .status { font-weight: 600; }
+.node.behind.state-passed .shape { stroke-dasharray: none; }
+.edge.edge-done { stroke-dasharray: none; animation: none; }
 .node.ahead { opacity: 0.55; }
 .node.ahead .dot { fill: #39443b; }
 .node.ahead .status { fill: var(--dim); }

@@ -55,6 +55,9 @@ function nodeShape(node) {
   return svg("polygon", { class: "shape", points: points.map((p) => p.join(",")).join(" ") });
 }
 
+/** An arrow the issue in flight has already gone along: from a finished step to a finished or current one. */
+const travelled = ([fromId, toId, style]) => !style && Boolean(live[fromId]?.behind && (live[toId]?.behind || live[toId]?.current));
+
 function drawCanvas() {
   const canvas = document.getElementById("canvas");
   canvas.setAttribute("viewBox", `0 0 ${CANVAS.width} ${CANVAS.height}`);
@@ -71,7 +74,7 @@ function drawCanvas() {
     const exists = byId[edge[0]].build !== "planned" && byId[edge[1]].build !== "planned";
     canvas.append(svg("path", {
       d: edgePath(edge),
-      class: `edge ${exists ? "edge-live" : "edge-planned"} ${edge[2] ? `edge-${edge[2]}` : ""}`,
+      class: `edge ${exists ? "edge-live" : "edge-planned"} ${edge[2] ? `edge-${edge[2]}` : ""} ${travelled(edge) ? "edge-done" : ""}`,
       "marker-end": "url(#arrow)",
     }));
   }
