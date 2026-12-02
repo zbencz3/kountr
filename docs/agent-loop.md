@@ -156,6 +156,10 @@ finds the agent's conflicting pull requests and puts their issues back in the qu
 the branch and updates the same pull request from the new main. After three redos a change is handed to a
 person.
 
+**When a job never gets a machine.** GitHub sometimes cancels a macOS job after fifteen minutes in the queue
+without running a step. `rerun.yml` runs such a run's failed jobs again, at most twice, so a change is not
+handed to a person for a failure that tested nothing.
+
 Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens
