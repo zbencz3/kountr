@@ -2,8 +2,8 @@
 
 How an issue becomes work for the coding agent, and what stops an issue from steering the pipeline.
 This page grows as the steps land. Built so far: **triage**, **Gate A**, and the **coding agent's run**
-(implement, self-verify and the pull request with its evidence). A plan posted before the code is
-written, and the review agent, are next.
+(implement, self-verify and the pull request with its evidence), and the **review agent**. A plan posted
+before the code is written is not built yet.
 
 ## Triage (step 2)
 
@@ -117,6 +117,29 @@ The agent cannot merge. Branch protection applies to everyone, and the GitHub Ap
   (the text must match what triage read). An issue approved without triage is frozen as it was when the
   label event fired.
 
+### The review agent (step 7)
+
+Workflow: [`review.yml`](../.github/workflows/review.yml). Code: [`scripts/pipeline/review.py`](../scripts/pipeline/review.py).
+
+CI can tell that a change builds and passes its tests. It cannot tell that the change is what was asked
+for. On every pull request from an `agent/issue-<n>` branch, a second model reads the approved task and
+the full diff and answers with a JSON object: does the change match the task, is there scope creep, was
+a test weakened or a behaviour left untested, and up to eight findings.
+
+| Job | Holds | Cannot |
+|---|---|---|
+| Read the change | the model key, the task, the diff | write anywhere; the model has no tools; nothing from the pull request is built or run |
+| Post the review | permission to comment on the pull request | reach the model; approve or request changes |
+
+- It runs only for the agent's branches in this repository. Pull requests from forks do not start it.
+- The scripts come from the base branch, so a pull request cannot change the code that reviews it.
+- The task and the diff are each fenced in a tag with a random name, so neither can close its own fence.
+- The answer is checked against fixed lists; a finding may only name a file that is in the diff; the
+  comment is written by code. A diff too long to read whole is not reviewed at all, and the comment
+  says so, because a partial review that looks complete is worse than none.
+- **It is advice.** The comment says so, shows what it cost, and states that its verdicts have not been
+  calibrated against the owner's own reviews yet. It cannot approve, and merging stays with a person.
+
 ### Limits
 
 | Limit | Value | Where |
@@ -165,6 +188,9 @@ Backups: disable a workflow under Actions, or revoke the model key in the Claude
    gh secret set ANTHROPIC_API_KEY --env agent-triage --repo zbencz3/kountr
    ```
 
+   The review agent needs the same in an environment named `agent-review`. Do not restrict that one to
+   `main`: its workflow runs on the agent's pull request branches.
+
    For the agent's run, a second environment `agent-implement` (restricted to `main`) with its own
    credential. Recommended: `ANTHROPIC_API_KEY`, a second key in its own workspace with a spend limit, so
    that a leak has a ceiling. `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude
@@ -198,7 +224,8 @@ Backups: disable a workflow under Actions, or revoke the model key in the Claude
 
 ## Not verified yet
 
-Nothing on this page has run on GitHub yet. For the agent's run, beyond the rehearsals above: installing
+Nothing on this page has run on GitHub yet. The review agent has only been exercised against a fake
+model server; its judgement on real pull requests is untested. For the agent's run, beyond the rehearsals above: installing
 the agent on a hosted runner, environment secrets inside the reusable workflow, the artifact hand-over
 between jobs, the App token, the push and the pull request call are untested, and the agent has only been
 tried on two easy tasks.

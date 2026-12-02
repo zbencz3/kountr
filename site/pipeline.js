@@ -76,9 +76,15 @@ export const NODES = [
   },
   {
     id: "ci", number: "7", title: "CI + review", kind: "step", build: "built", x: column(6), y: BOTTOM,
-    summary: "Every pull request is built and tested on a pinned Xcode, with a coverage floor that may only go up and a secret scan of the full history. A review agent that can only comment is planned.",
-    facts: ["Uses no secrets and has read-only permissions.", "Both jobs are required before merging."],
-    links: [{ label: "ci.yml", href: file(".github/workflows/ci.yml") }],
+    summary: "Every pull request is built and tested on a pinned Xcode, with a coverage floor that may only go up and a secret scan of the full history. On the agent's pull requests a second model compares the change with the approved task and comments.",
+    facts: [
+      "CI uses no secrets and has read-only permissions. Both jobs are required before merging.",
+      "The review agent can only comment. It cannot approve, and it has not run on GitHub yet.",
+    ],
+    links: [
+      { label: "ci.yml", href: file(".github/workflows/ci.yml") },
+      { label: "review.yml", href: file(".github/workflows/review.yml") },
+    ],
   },
   {
     id: "merge", number: "H", title: "Human merge", kind: "gate", build: "always", x: column(5), y: BOTTOM,

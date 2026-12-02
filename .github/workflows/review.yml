@@ -1,0 +1,98 @@
+name: Review agent
+
+# Node 7: a second model reads the coding agent's pull request and comments. It cannot approve.
+#
+# Who holds what (see docs/agent-loop.md):
+#   read     the model key, the approved task and the diff. No tools, read-only token.
+#   comment  permission to comment on the pull request. No model key. It checks the model's answer
+#            against fixed lists and writes the comment itself.
+#
+# Runs only for the agent's own branches in this repository. Pull requests from forks never start it
+# and could not read its secret if they did. The scripts come from the base branch, not from the pull
+# request, so a pull request cannot change the code that reviews it.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  read:
+    name: Read the change
+    if: >-
+      vars.AGENT_ENABLED == 'true' &&
+      startsWith(github.head_ref, 'agent/issue-') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: agent-review
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      answer_b64: ${{ steps.model.outputs.answer_b64 }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_REF: ${{ github.head_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Fetch the diff and the approved task
+        run: |
+          set -o pipefail
+          issue="${HEAD_REF#agent/issue-}"
+          if ! [[ "$issue" =~ ^[0-9]+$ ]]; then
+            echo "::error::the branch name does not end in an issue number"
+            exit 1
+          fi
+          gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/change.diff"
+          gh api "repos/$REPO/issues/$issue/comments" --paginate --slurp | jq 'add' > "$RUNNER_TEMP/comments.json"
+          python3 -I scripts/pipeline/task.py --comments "$RUNNER_TEMP/comments.json" --task-out "$RUNNER_TEMP/task.json"
+      - name: Install the model client (pinned)
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check --only-binary ":all:" \
+            -r scripts/pipeline/requirements.txt
+      - name: Ask the model
+        id: model
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python3 -I scripts/pipeline/review.py read --task "$RUNNER_TEMP/task.json" \
+            --diff "$RUNNER_TEMP/change.diff" --github-output "$GITHUB_OUTPUT"
+
+  comment:
+    name: Post the review
+    needs: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      ANSWER_B64: ${{ needs.read.outputs.answer_b64 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Check the answer and write the comment
+        run: |
+          gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/change.diff"
+          python3 -I scripts/pipeline/review.py comment --diff "$RUNNER_TEMP/change.diff" \
+            --answer-b64 "$ANSWER_B64" --comment-out "$RUNNER_TEMP/review.md"
+      - name: Post or update the review comment
+        run: |
+          python3 -I scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$PR" \
+            --body-file "$RUNNER_TEMP/review.md" --marker "<!-- kountr:review -->"
