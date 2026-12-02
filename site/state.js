@@ -124,7 +124,8 @@ const matches = (job, name) => job.name === name || job.name.endsWith(` / ${name
 
 /**
  * The one issue the pipeline is working on right now, and the step it is at:
- * { issue, title, node, state, detail, url }, or null when nothing is in flight.
+ * { issue, title, node, state, detail, url }, or null when nothing is in flight. `detail` is for the line
+ * above the canvas; `short`, when given, is the same thing cut to fit inside a node.
  *
  * In order: an agent run that has not finished; else an issue whose pull request is open (its CI, then
  * the owner's merge); else an issue triage cleared that waits for the owner at Gate A.
@@ -156,7 +157,7 @@ export function findFocus({ runs, agentJobs, issues }) {
     const base = { issue, title: withPullRequest.title ?? "", url: ci?.html_url ?? withPullRequest.html_url };
     if (ci && ci.status !== "completed") return { ...base, node: "ci", state: "running", detail: "checks running" };
     if (ci && stateOf(ci) === "failed") return { ...base, node: "ci", state: "failed", detail: "checks failed" };
-    return { ...base, node: "merge", state: "waiting", detail: "waiting for the owner's review" };
+    return { ...base, node: "merge", state: "waiting", short: "needs your review", detail: "waiting for the owner's review" };
   }
 
   const atGate = open.filter((item) => {
@@ -164,7 +165,7 @@ export function findFocus({ runs, agentJobs, issues }) {
     return names.includes("ready-for-gate") && !["agent:go", "agent:queued", "agent:pr-open"].some((name) => names.includes(name));
   }).sort((a, b) => a.number - b.number)[0];
   if (atGate) {
-    return { issue: atGate.number, title: atGate.title ?? "", node: "gateA", state: "waiting", detail: "waiting for the owner's approval", url: atGate.html_url };
+    return { issue: atGate.number, title: atGate.title ?? "", node: "gateA", state: "waiting", short: "needs approval", detail: "waiting for the owner's approval", url: atGate.html_url };
   }
   return null;
 }
@@ -183,7 +184,7 @@ export function followIssue(live, focus) {
     const index = FLOW.indexOf(node);
     const was = live[node];
     if (index === at) {
-      followed[node] = { state: focus.state, short: focus.detail, label: `issue #${focus.issue}: ${focus.detail}`, url: focus.url, current: true };
+      followed[node] = { state: focus.state, short: focus.short ?? focus.detail, label: `issue #${focus.issue}: ${focus.detail}`, url: focus.url, current: true };
     } else if (was?.state === "waiting") {
       followed[node] = was;
     } else if (index < at) {

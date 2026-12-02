@@ -364,3 +364,21 @@ test("an agent run is found by its workflow file, because run-name replaces the 
   const { live, focus } = deriveCanvas({ runs: [named], releaseJobs: [], agentJobs: checking, issues: [] });
   assert.deepEqual([focus.issue, focus.node, live.verify.current], [17, "verify", true]);
 });
+
+test("the text inside a node fits the node, while the line above the canvas says it in full", async () => {
+  // "waiting for the owner's review" ran out of the Human merge node and over its neighbour.
+  const { NODES } = await import("../pipeline.js");
+  const fits = (data) => {
+    const { live, focus } = deriveCanvas({ releaseJobs: [], agentJobs: [], runs: [], ...data });
+    const kind = NODES.find((node) => node.id === focus.node).kind;
+    assert.ok(live[focus.node].short.length <= (kind === "gate" ? 18 : 22), `"${live[focus.node].short}" is too long for a ${kind}`);
+    return [live[focus.node].short, focus.detail];
+  };
+  assert.deepEqual(fits({ issues: [numbered(17, "x", "agent:pr-open")] }), ["needs your review", "waiting for the owner's review"]);
+  assert.deepEqual(fits({ issues: [numbered(19, "x", "ready-for-gate")] }), ["needs approval", "waiting for the owner's approval"]);
+  const ci = (status, conclusion) => run("CI", status, conclusion, "2026-12-02T09:10:00Z", { head_branch: "agent/issue-17" });
+  fits({ runs: [ci("in_progress", null)], issues: [numbered(17, "x", "agent:pr-open")] });
+  fits({ runs: [ci("completed", "failure")], issues: [numbered(17, "x", "agent:pr-open")] });
+  fits({ runs: [agentRun("in_progress")], agentJobs: checking, issues: [] });
+  fits({ runs: [agentRun("in_progress")], agentJobs: [job("Freeze the approved issue", "completed", "success")], issues: [] });
+});
