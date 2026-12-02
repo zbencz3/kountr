@@ -138,10 +138,42 @@ class ClientTests(unittest.TestCase):
             found = subprocess.run([sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True)
             self.assertEqual(found.stdout.strip(), "the stand-in client", found.stderr)
 
+    def test_the_user_s_packages_go_before_the_system_s_as_python_itself_orders_them(self):
+        """The second failure: found the client, then an old system typing_extensions shadowed the new one."""
+        paths = ["/usr/lib/python312.zip", "/usr/lib/python3.12", "/usr/lib/python3.12/lib-dynload",
+                 "/usr/local/lib/python3.12/dist-packages", "/usr/lib/python3/dist-packages"]
+        self.assertEqual(review.packages_position(paths), 3)
+        self.assertEqual(review.packages_position(["/a", "/venv/lib/python3.12/site-packages/"]), 1)
+        self.assertEqual(review.packages_position(["/usr/lib/python3.12"]), 1)
+
+    def test_a_newer_library_in_the_user_s_packages_wins_over_an_old_system_one(self):
+        import os
+        import subprocess
+
+        pipeline = Path(review.__file__).parent
+        with tempfile.TemporaryDirectory() as base, tempfile.TemporaryDirectory() as system:
+            env = {**os.environ, "PYTHONUSERBASE": base}
+            where = Path(subprocess.run([sys.executable, "-I", "-c", "import site; print(site.getusersitepackages())"],
+                                        env=env, capture_output=True, text=True, check=True).stdout.strip())
+            where.mkdir(parents=True)
+            (where / "anthropic.py").write_text("import shared_library\nMARK = shared_library.VERSION\n")
+            (where / "shared_library.py").write_text("VERSION = 'new'\n")
+            old = Path(system) / "dist-packages"
+            old.mkdir()
+            (old / "shared_library.py").write_text("VERSION = 'old'\n")
+            code = (f"import sys; sys.path.append({str(old)!r}); sys.path.insert(0, {str(pipeline)!r}); "
+                    "import review; print(review.load_client().MARK)")
+            found = subprocess.run([sys.executable, "-I", "-c", code], env=env, capture_output=True, text=True)
+            self.assertEqual(found.stdout.strip(), "new", found.stderr)
+
     def test_the_workflow_starts_the_review_isolated(self):
         text = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "review.yml").read_text()
         self.assertIn("python3 -I scripts/pipeline/review.py read", text)
         self.assertIn("-r scripts/pipeline/requirements.txt", text)
+        # CI makes the same import on the same runner image, so the next surprise shows up on a pull request.
+        ci = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "ci.yml").read_text()
+        self.assertIn("import review; print('client', review.load_client().__version__)", ci)
+        self.assertIn("python3 -I -c", ci)
 
 
 class CommandTests(unittest.TestCase):

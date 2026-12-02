@@ -101,18 +101,35 @@ def build_messages(task: dict, diff: str) -> list[dict]:
     return [{"role": "user", "content": content}]
 
 
+def packages_position(paths: list[str]) -> int:
+    """Where the per-user package folder belongs on the import path: just before the system-wide packages.
+
+    That is where Python itself puts it. Appended at the end, an old system copy of a shared library
+    wins over the one pip just installed (the runner's `typing_extensions` was too old for the client).
+    """
+    for index, path in enumerate(paths):
+        if path.rstrip("/").endswith(("site-packages", "dist-packages")):
+            return index
+    return len(paths)
+
+
 def load_client():
     """Import the model client. Imported late so the rest of this file needs only the standard library.
 
     This script runs under `python3 -I`, which leaves out the per-user package folder, and that folder
-    is where pip puts the client on a GitHub runner. It is added back here, and only it: the current
-    directory and PYTHONPATH stay ignored.
+    is where pip puts the client on a GitHub runner. It is added back here, in its usual place, and
+    only it: the current directory and PYTHONPATH stay ignored.
     """
     import site
 
     user_packages = site.getusersitepackages()
     if user_packages not in sys.path:
-        site.addsitedir(user_packages)
+        before = list(sys.path)
+        site.addsitedir(user_packages)  # also reads the folder's .pth files
+        added = [path for path in sys.path if path not in before]
+        sys.path[:] = before
+        position = packages_position(sys.path)
+        sys.path[position:position] = added
     import anthropic
 
     return anthropic
