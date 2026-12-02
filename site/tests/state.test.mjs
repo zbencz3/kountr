@@ -565,3 +565,13 @@ test("the release row follows the release to Gate B and beyond, and goes when it
   assert.equal(releaseRow({ runs: [run("Release", "completed", "skipped", "2026-12-02T14:50:00Z")], releaseJobs: [] }), null);
   assert.equal(releaseRow({ runs: [], releaseJobs: [] }), null);
 });
+
+test("a change that is being made again shows as queued, not as waiting for review", () => {
+  // Main overtook issue 37's pull request; the issue went back into the queue with its pull request still open.
+  const issues = [numbered(37, "Chart text", "agent:pr-open", "agent:queued")];
+  const rows = inFlight({ runs: [], agentJobs: [], issues });
+  assert.deepEqual([rows.length, rows[0].node, rows[0].short], [1, "plan", "next in the queue"]);
+  assert.equal(findFocus({ runs: [], agentJobs: [], issues }), null);
+  // Once the new run has finished and the label is off, it is a pull request to review again.
+  assert.equal(findFocus({ runs: [], agentJobs: [], issues: [numbered(37, "Chart text", "agent:pr-open")] }).node, "merge");
+});

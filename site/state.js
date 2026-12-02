@@ -192,7 +192,9 @@ export function findFocus({ runs, agentJobs, issues, pulls }) {
   const open = openIssues(issues);
   const agent = agentRow({ runs, agentJobs, issues });
   if (agent) return agent;
-  const withPullRequest = open.filter((item) => labelsOf(item).includes("agent:pr-open")).sort((a, b) => b.number - a.number)[0];
+  // Not one that is back in the queue: its pull request is being replaced, there is nothing to review yet.
+  const withPullRequest = open.filter((item) => labelsOf(item).includes("agent:pr-open") && !labelsOf(item).includes("agent:queued"))
+    .sort((a, b) => b.number - a.number)[0];
   if (withPullRequest) return pullRequestRow(withPullRequest, runs, pulls);
   const atGate = open.filter(atGateA).sort((a, b) => a.number - b.number)[0];
   return atGate ? gateRow(atGate) : null;
@@ -215,7 +217,8 @@ export function inFlight({ runs, agentJobs, issues, pulls }) {
   for (const item of open) {
     if (working && item.number === working.issue) continue;
     const names = labelsOf(item);
-    if (names.includes("agent:pr-open")) rows.push(pullRequestRow(item, runs, pulls));
+    // Queued wins over an open pull request: main overtook that pull request and the change is being made again.
+    if (names.includes("agent:pr-open") && !names.includes("agent:queued")) rows.push(pullRequestRow(item, runs, pulls));
     else if (names.includes("agent:queued")) {
       // The issue being worked on is still in the queue, at its front; if the run's issue is unknown, count it too.
       const ahead = queue.indexOf(item.number) + (working && !queue.includes(working.issue) ? 1 : 0);

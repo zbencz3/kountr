@@ -1,0 +1,87 @@
+name: Redo an overtaken agent change
+
+# When main moves, an agent pull request built from the old main may no longer fit. GitHub then marks
+# it as conflicting and runs no checks on it. Rather than have a person resolve the conflict by hand
+# (leaving code nobody verified), the change is made again from the new main: the issue goes back into
+# the queue, and its run replaces the branch and updates the same pull request.
+#
+# Who holds what:
+#   find   read-only. Looks at open pull requests; prints issue numbers and nothing else.
+#   act    permission to comment and label, and to start the agent workflow. It is handed numbers,
+#          which it checks again. The comments it writes are fixed words.
+#
+# A change is redone at most three times; after that it is handed to a person.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: redo-overtaken
+  cancel-in-progress: false
+
+jobs:
+  find:
+    name: Which agent pull requests has main overtaken?
+    if: vars.AGENT_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      redo: ${{ steps.find.outputs.redo }}
+      give_up: ${{ steps.find.outputs.give_up }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Look for conflicts
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -o pipefail
+          python3 -I scripts/pipeline/overtaken.py --repo "$REPO" --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  act:
+    name: Put them back in the queue
+    needs: find
+    if: vars.AGENT_ENABLED == 'true' && (needs.find.outputs.redo != '' || needs.find.outputs.give_up != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      REDO: ${{ needs.find.outputs.redo }}
+      GIVE_UP: ${{ needs.find.outputs.give_up }}
+    steps:
+      - name: Queue the changes to redo, and hand the stubborn ones to a person
+        run: |
+          for issue in $REDO $GIVE_UP; do
+            if ! [[ "$issue" =~ ^[1-9][0-9]{0,8}$ ]]; then echo "::error::not an issue number"; exit 1; fi
+          done
+          for issue in $REDO; do
+            printf '%s\n' '<!-- kountr:redo -->' '### Main moved on: making this change again' '' \
+              'Another change was merged first, and this one no longer fits on top of it. The agent will make it again from the new main; the same pull request is updated when it is done. Nothing here was resolved by hand.' '' \
+              '[Live pipeline status](https://zbencz3.github.io/kountr/)' > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$issue" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+            gh issue edit "$issue" --repo "$REPO" --add-label "agent:queued"
+            # That run checks for itself that the owner approved the issue, and waits its turn in the queue.
+            gh workflow run gate-a.yml --repo "$REPO" --ref main -f issue="$issue"
+            echo "Issue #$issue is back in the queue." >> "$GITHUB_STEP_SUMMARY"
+          done
+          for issue in $GIVE_UP; do
+            printf '%s\n' '### This change keeps conflicting with main' '' \
+              'It was made again three times and still does not fit. It is handed to a person (`needs-human`).' > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$issue" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+            gh issue edit "$issue" --repo "$REPO" --add-label "needs-human"
+            echo "Issue #$issue is handed to a person." >> "$GITHUB_STEP_SUMMARY"
+          done
