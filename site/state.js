@@ -6,10 +6,12 @@ export const CI_WORKFLOW = "CI";
 export const TRIAGE_WORKFLOW = "Triage";
 export const AGENT_WORKFLOW = "Gate A and agent run";
 
-// Job names in .github/workflows/gate-a.yml, and the canvas nodes each one lights up.
+// Job names in gate-a.yml and agent-attempt.yml, and the canvas node each one lights up. The jobs of
+// an attempt are reported as "Attempt 1 / <name>", so names are matched by their ending.
 export const AGENT_JOBS = {
-  "Agent implements the task": ["implement", "verify"],
-  "Check the patch and open the pull request": ["pr"],
+  "Agent edits the code": "implement",
+  "Check the agent's changes": "verify",
+  "Check the patch and open the pull request": "pr",
 };
 
 // Job names in .github/workflows/release.yml, and the canvas node each one belongs to.
@@ -86,7 +88,10 @@ export function releaseStates(jobs) {
 export function agentStates(jobs) {
   const states = {};
   for (const job of jobs ?? []) {
-    for (const node of AGENT_JOBS[job.name] ?? []) states[node] = stateOf(job);
+    const name = Object.keys(AGENT_JOBS).find((known) => job.name === known || job.name.endsWith(` / ${known}`));
+    const state = stateOf(job);
+    // A second attempt replaces the first, unless it never ran.
+    if (name && !(state === "skipped" && states[AGENT_JOBS[name]])) states[AGENT_JOBS[name]] = state;
   }
   return states;
 }
