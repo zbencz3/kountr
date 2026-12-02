@@ -108,6 +108,11 @@ the commit, sets the tester notes from the merged pull request titles, and waits
 before external testers get the build. A failed step stops the run and opens an issue; nothing is retried.
 [docs/release.md](docs/release.md) has the details and the one-time setup.
 
+## Running it
+
+[docs/operating.md](docs/operating.md) is the one-page guide: how to start a change, approve it, switch the
+agent on and off, release, and see what the pipeline is doing.
+
 ## Reporting a problem or asking for a change
 
 Open an issue with one of the [forms](../../issues/new/choose). The "Text or colour change" form needs no
