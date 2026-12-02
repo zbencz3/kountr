@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, RELEASE_START, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, releaseOffer, stateOf, withReleaseOffer } from "./state.js";
+import { AGENT_WORKFLOW, OWNER_STEPS, RELEASE_START, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, releaseOffer, stateOf, withReleaseOffer } from "./state.js";
 
 const STATUS_FILE = "status.json";
 const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
@@ -54,6 +54,9 @@ function edgePath([fromId, toId, style]) {
     : `M ${a.x} ${midY(a)} L ${b.x + NODE.width + 8} ${midY(b)}`;
 }
 
+/** The small label above a step's title: its number, or for a gate, who acts there. */
+const stepLabel = (node) => (node.kind === "gate" ? "YOU DECIDE" : node.number.padStart(2, "0"));
+
 function nodeShape(node) {
   const { width: w, height: h } = NODE;
   if (node.kind !== "gate") return svg("rect", { class: "shape", width: w, height: h, rx: 9 });
@@ -104,7 +107,7 @@ function drawCanvas() {
     const inset = node.kind === "gate" ? 22 : 14;
     group.append(
       nodeShape(node),
-      svg("text", { class: "number", x: inset, y: 23 }, node.number.padStart(2, "0")),
+      svg("text", { class: "number", x: inset, y: 23 }, stepLabel(node)),
       svg("text", { class: "title", x: inset, y: 43 }, node.title),
       svg("circle", { class: "dot", cx: inset + 4, cy: 59, r: 4 }),
       svg("text", { class: "status", x: inset + 14, y: 62.5 }, live[node.id]?.short ?? BUILD_SHORT[node.build]),
@@ -115,6 +118,9 @@ function drawCanvas() {
       group.append(svg("circle", { class: "tick-disc", cx: x, cy: 19, r: 8.5 }), svg("path", { class: "tick", d: `M ${x - 4} 19 l 3 3.2 l 5.2 -6.4` }));
     }
     const choose = () => {
+      // A step that waits for the owner takes the owner to where the decision is made.
+      const waiting = live[node.id];
+      if (OWNER_STEPS.includes(node.id) && waiting?.state === "waiting" && waiting.url) window.open(waiting.url, "_blank", "noopener");
       selected = node.id;
       drawCanvas();
       drawDetails();
@@ -153,7 +159,7 @@ function drawNow() {
     html("span", `now-tag state-${focus.state}`, "now"),
     link,
     html("span", "now-text", focus.title),
-    html("span", "now-step", `step ${node.number} · ${node.title}`),
+    html("span", "now-step", node.kind === "gate" ? node.title : `step ${node.number} · ${node.title}`),
     html("span", "now-detail", focus.detail),
   );
 }
@@ -171,7 +177,7 @@ function drawFlights() {
       html("span", "dot"),
       html("span", "flight-issue", row.issue ? `#${row.issue}` : "#?"),
       html("span", "flight-title", row.title),
-      html("span", "flight-step", `${node.number} · ${node.title}`),
+      html("span", "flight-step", node.kind === "gate" ? node.title : `${node.number} · ${node.title}`),
       html("span", "flight-detail", row.short ?? row.detail),
     );
     button.addEventListener("click", () => { followed = row.issue; show(); });
@@ -207,7 +213,7 @@ function drawDetails() {
   const panel = document.getElementById("details");
   const current = live[node.id];
   const heading = html("h2", "", node.title);
-  heading.prepend(html("span", "tag", node.kind === "gate" ? `gate ${node.number}` : `step ${node.number}`));
+  heading.prepend(html("span", "tag", node.kind === "gate" ? "you decide" : `step ${node.number}`));
 
   const status = html("p", `chips`);
   status.append(html("span", `chip build-${node.build}`, BUILD_LABEL[node.build]));

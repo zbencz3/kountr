@@ -150,6 +150,17 @@ class UnreleasedTests(unittest.TestCase):
             self.assertEqual(bool(plan.TAG.match(tag)), bool(site_status.RELEASE_TAG.match(f"refs/tags/{tag}")), tag)
 
 
+class OpenPullsTests(unittest.TestCase):
+    def test_only_number_link_and_branch_are_published(self):
+        pulls = [{"number": 39, "html_url": "https://example.test/pull/39", "head": {"ref": "agent/issue-35", "sha": "x"}, "title": "never published", "body": "nor this", "user": {"login": "app"}},
+                 {"number": 40, "html_url": "https://example.test/pull/40", "head": {"ref": "x" * 500}}, {"number": 41, "html_url": "u", "head": None}]
+        result = site_status.open_pulls(lambda path: pulls if path == "pulls?state=open&per_page=50" else self.fail(path))
+        self.assertEqual(result[0], {"number": 39, "html_url": "https://example.test/pull/39", "head": "agent/issue-35"})
+        self.assertEqual(len(result[1]["head"]), 120)
+        self.assertEqual(result[2]["head"], "")
+        self.assertTrue(all(set(pull) == {"number", "html_url", "head"} for pull in result))
+
+
 class PageContractTests(unittest.TestCase):
     """The file's shape is what site/state.js reads; the names must stay in step."""
 
