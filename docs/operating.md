@@ -63,6 +63,9 @@ Run the agent again on an issue that is already approved (same frozen task):
 gh workflow run gate-a.yml --repo zbencz3/kountr -f issue=<number>
 ```
 
+The issue joins the queue of approved issues (label `agent:queued`) and runs when it reaches the front. The
+same command restarts a queue that stands still: use the number of the queued issue that was approved first.
+
 To change the task instead: remove `agent:go`, edit the issue, run triage again, then add `agent:go` again.
 
 ## Release by hand

@@ -57,6 +57,30 @@ Work starts only when the owner adds the label `agent:go`. No model runs at this
   one is damaged the run stops, it does not fall back to an older one. A comment by someone else that
   imitates a snapshot is ignored.
 
+### Several approved issues: the queue
+
+Code: [`scripts/pipeline/agent_queue.py`](../scripts/pipeline/agent_queue.py).
+
+One agent works at a time, and no approval is lost.
+
+- **The queue lives on the issues.** An approved issue carries `agent:queued` until the run that works
+  on it ends, whatever the outcome.
+- **Oldest approval first.** The order is the time the label was put on, as GitHub recorded it. A new
+  approval always joins at the back, so the front never changes under a run that is working.
+- **Only the front runs.** Each approval starts a run that freezes the task and then asks one question:
+  is this issue at the front? If not, the run ends there and the issue stays queued.
+- **Each run starts the next.** When a run that did the agent's work ends, a job that holds one
+  permission (start a workflow) and one number starts the run for the issue now at the front. That run
+  checks for itself that the issue is approved and unchanged.
+- **Approving the same issue twice** does not run it twice: the older run keeps the work.
+
+Why not GitHub's own "one at a time" setting: it keeps one job waiting and cancels it when another
+arrives, so three approvals close together lost the middle one. That setting is still on the agent's
+job as a second line.
+
+If the queue ever stands still (an issue at the front whose run was cancelled before it could report),
+start that issue by hand; the command is in the [operating guide](operating.md).
+
 ## The plan (step 3)
 
 Code: [`scripts/pipeline/planning.py`](../scripts/pipeline/planning.py). A job in `gate-a.yml`.
@@ -187,7 +211,7 @@ a test weakened or a behaviour left untested, and up to eight findings.
 | Turns per attempt | 40 | `--max-turns` |
 | Time | 22 minutes for the agent step, 20 for build and tests | workflow timeouts |
 | Files changed | 30 | `protected_paths.py` |
-| Agents running at once | 1 for the repository | job concurrency |
+| Agents running at once | 1 for the repository | the queue (`agent_queue.py`), with job concurrency behind it |
 
 ### Rehearsals (2026-12-01 and 02)
 

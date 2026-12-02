@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, FLOW, FREEZE_JOB, RELEASE_JOBS, agentStates, combine, countLabelled, deriveCanvas, deriveLive, findFocus, followIssue, lastAgentRun, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, FLOW, FREEZE_JOB, RELEASE_JOBS, agentStates, combine, countLabelled, deriveCanvas, deriveLive, TURN_JOB, agentRunToShow, canvasFor, findFocus, followIssue, inFlight, lastAgentRun, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -410,4 +410,86 @@ test("the newest finished agent run is offered for the idle line, and a run stil
     { issue: 17, state: "failed", url: finished.html_url, at: "2026-12-02T08:00:00Z" });
   assert.equal(lastAgentRun([going]), null);
   assert.equal(lastAgentRun([]), null);
+});
+
+// ------------------------------------------------------------------ several issues at once
+
+const queuedAt = (number, title, time) => ({ ...numbered(number, title, "agent:queued"), queued_at: time });
+
+test("every issue in the pipeline gets a row, oldest issue first", () => {
+  const ci = run("CI", "in_progress", null, "2026-12-02T09:10:00Z", { head_branch: "agent/issue-14" });
+  const issues = [
+    numbered(21, "Waits for approval", "ready-for-gate"),
+    queuedAt(19, "Second in the queue", "2026-12-02T08:55:00Z"),
+    queuedAt(17, "Being worked on", "2026-12-02T08:40:00Z"),
+    numbered(14, "Has a pull request", "agent:pr-open"),
+    queuedAt(18, "Third in the queue", "2026-12-02T08:58:00Z"),
+    numbered(30, "Needs more detail", "needs-info"),
+    { ...numbered(22, "A pull request", "agent:queued"), pull_request: {} },
+  ];
+  const rows = inFlight({ runs: [agentRun("in_progress"), ci], agentJobs: checking, issues });
+  assert.deepEqual(rows.map((row) => [row.issue, row.node, row.state, row.short ?? row.detail]), [
+    [14, "ci", "running", "checks running"],
+    [17, "verify", "running", "waiting for a runner"],
+    [18, "plan", "waiting", "queued, 2 ahead"],
+    [19, "plan", "waiting", "queued, 1 ahead"],
+    [21, "gateA", "waiting", "needs approval"],
+  ]);
+  assert.equal(rows[2].title, "Third in the queue");
+  assert.equal(rows[2].url, "https://example.test/issues/18");
+  assert.equal(rows[2].detail, "approved; queued for the agent, 2 ahead of it");
+});
+
+test("the queue is read in the order of approval, not of issue number", () => {
+  const issues = [queuedAt(5, "Approved last", "2026-12-02T12:00:00Z"), queuedAt(20, "Approved first", "2026-12-02T10:00:00Z")];
+  const waiting = inFlight({ runs: [], agentJobs: [], issues });
+  assert.deepEqual(waiting.map((row) => [row.issue, row.short]), [[5, "queued, 1 ahead"], [20, "next in the queue"]]);
+  // Without the time, the lower number is taken to be first.
+  const untimed = inFlight({ runs: [], agentJobs: [], issues: [numbered(8, "b", "agent:queued"), numbered(7, "a", "agent:queued")] });
+  assert.deepEqual(untimed.map((row) => row.short), ["next in the queue", "queued, 1 ahead"]);
+});
+
+test("with nothing in the pipeline there are no rows, and one issue gives one row equal to the focus", () => {
+  assert.deepEqual(inFlight({ runs: [], agentJobs: [], issues: [numbered(30, "x", "needs-info")] }), []);
+  assert.deepEqual(inFlight({ runs: [], agentJobs: [], issues: [] }), []);
+  const data = { runs: [agentRun("in_progress")], agentJobs: checking, issues: [numbered(17, "Friendlier empty state", "agent:queued")] };
+  assert.deepEqual(inFlight(data), [findFocus(data)]);
+});
+
+test("the canvas follows the issue the reader picked, and there is none once it has left", () => {
+  const data = { runs: [agentRun("in_progress")], releaseJobs: [], agentJobs: checking,
+    issues: [queuedAt(17, "Being worked on", "2026-12-02T08:40:00Z"), queuedAt(19, "Queued", "2026-12-02T08:55:00Z"), numbered(21, "At the gate", "ready-for-gate")] };
+  assert.equal(deriveCanvas(data).focus.issue, 17);
+  const picked = canvasFor(data, 19);
+  assert.deepEqual([picked.focus.issue, picked.focus.node, picked.live.plan.current, picked.live.plan.short], [19, "plan", true, "queued, 1 ahead"]);
+  // Another issue waits for the owner at Gate A, and the gate keeps saying so.
+  assert.equal(picked.live.gateA.state, "waiting");
+  assert.equal(canvasFor({ ...data, issues: data.issues.slice(0, 2) }, 19).live.gateA.behind, true);
+  // Nothing after the gate is shown as done for an issue the agent has not started.
+  assert.deepEqual([picked.live.implement.ahead, picked.live.verify.ahead], [true, true]);
+  assert.equal(canvasFor(data, 21).focus.node, "gateA");
+  assert.deepEqual(canvasFor(data, 17), deriveCanvas(data));
+  assert.equal(canvasFor(data, 99), null);
+});
+
+test("the run doing the work is shown, not a later run that only found it must wait", () => {
+  const working = { ...agentRun("in_progress"), run_started_at: "2026-12-02T09:00:00Z" };
+  const waiting = { ...agentRun("in_progress", null, "Issue #18"), run_started_at: "2026-12-02T09:10:00Z" };
+  const steppedAside = { ...agentRun("completed", "success", "Issue #18"), run_started_at: "2026-12-02T09:10:00Z" };
+  assert.equal(agentRunToShow([waiting, working]), working);
+  assert.equal(agentRunToShow([steppedAside, working]), working);
+  assert.equal(agentRunToShow([steppedAside]), steppedAside);
+  assert.equal(findFocus({ runs: [steppedAside, working], agentJobs: checking, issues: [] }).issue, 17);
+});
+
+test("the turn job counts as Gate A and is named as in the workflow", () => {
+  const jobs = [job("Freeze the approved issue", "completed", "success"), job(TURN_JOB, "in_progress")];
+  assert.equal(findFocus({ runs: [agentRun("in_progress")], agentJobs: jobs, issues: [] }).node, "gateA");
+  const gate = readFileSync(new URL("../../.github/workflows/gate-a.yml", import.meta.url), "utf8");
+  assert.ok(gate.includes(`name: ${TURN_JOB}\n`));
+});
+
+test("a queued issue's text fits a node", async () => {
+  const many = Array.from({ length: 12 }, (_, index) => queuedAt(40 + index, "x", `2026-12-02T10:${String(index).padStart(2, "0")}:00Z`));
+  for (const row of inFlight({ runs: [], agentJobs: [], issues: many })) assert.ok(row.short.length <= 22, row.short);
 });
