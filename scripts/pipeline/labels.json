@@ -13,6 +13,7 @@
   {"name": "agent:revise", "color": "FBCA04", "description": "The owner asked for changes; the agent revises its pull request"},
   {"name": "agent:rejected", "color": "8E8E93", "description": "The owner decided the agent will not take this"},
   {"name": "released", "color": "34C759", "description": "The change for this issue is in a TestFlight build"},
+  {"name": "weekly-report", "color": "8E8E93", "description": "The pipeline's weekly report, written by fixed rules"},
   {"name": "area:ui", "color": "5E5CE6", "description": "Screens and visual design"},
   {"name": "area:widget", "color": "5E5CE6", "description": "Widgets and Live Activities"},
   {"name": "area:data", "color": "5E5CE6", "description": "Models, import and export"},

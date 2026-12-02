@@ -1,0 +1,78 @@
+name: Weekly report
+
+# Every Monday: a report of the last seven days as an issue (what the agent shipped, what failed and why, the
+# cost, one recommendation), built by fixed rules from the pipeline's ledger. Last week's report is closed.
+#
+# Who holds what:
+#   build  read-only. Reads the ledger and the pull request list; writes the report from numbers and codes.
+#   post   permission to open and close issues. No secret, no model. Posts the report as written.
+on:
+  schedule:
+    - cron: "7 7 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  build:
+    name: Write the report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      week: ${{ steps.build.outputs.week }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build it from the ledger
+        id: build
+        run: |
+          set -o pipefail
+          gh api "repos/$REPO/contents/runs.jsonl?ref=pipeline-data" --jq .content 2> /dev/null | base64 -d > "$RUNNER_TEMP/runs.jsonl" || : > "$RUNNER_TEMP/runs.jsonl"
+          gh api "repos/$REPO/pulls?state=all&per_page=100" > "$RUNNER_TEMP/pulls.json"
+          python3 -I scripts/pipeline/weekly.py --ledger "$RUNNER_TEMP/runs.jsonl" --pulls "$RUNNER_TEMP/pulls.json" \
+            --repo "$REPO" --out "$RUNNER_TEMP/report.md" --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weekly-report
+          path: ${{ runner.temp }}/report.md
+          retention-days: 14
+
+  post:
+    name: Post it as an issue
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      WEEK: ${{ needs.build.outputs.week }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: weekly-report
+          path: ${{ runner.temp }}/report
+      - name: Post this week's, close last week's
+        run: |
+          set -o pipefail
+          if ! [[ "$WEEK" =~ ^[0-9]{4}-W[0-9]{2}$ ]]; then echo "::error::unexpected week"; exit 1; fi
+          # Earlier reports are the pipeline's own issues with the label; a report for this week is not posted twice.
+          gh api "repos/$REPO/issues?labels=weekly-report&state=all&creator=github-actions%5Bbot%5D&per_page=20" > "$RUNNER_TEMP/earlier.json"
+          if jq -e --arg marker "<!-- kountr:weekly $WEEK -->" 'any(.[]; (.body // "") | startswith($marker))' "$RUNNER_TEMP/earlier.json" > /dev/null; then
+            echo "The report for $WEEK is already posted." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for old in $(jq -r '.[] | select(.state == "open") | .number' "$RUNNER_TEMP/earlier.json"); do
+            if [[ "$old" =~ ^[1-9][0-9]{0,8}$ ]]; then gh issue close "$old" --repo "$REPO" --reason completed > /dev/null; fi
+          done
+          gh api -X POST "repos/$REPO/issues" -f "title=Pipeline report, $WEEK" -F "body=@$RUNNER_TEMP/report/report.md" \
+            -f "labels[]=weekly-report" --jq .html_url | tee -a "$GITHUB_STEP_SUMMARY"
