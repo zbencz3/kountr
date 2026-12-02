@@ -389,7 +389,8 @@ jobs:
         run: |
           shots="handoff/checks-attempt-$ATTEMPT/screens"
           python3 -I pipeline/scripts/pipeline/screens.py --before "$shots/before" --after "$shots/after" --out pictures \
-            --repo "$REPO" --branch "$SCREENS_BRANCH" --issue "$ISSUE" --run "$RUN_ID" --json-out screens.json
+            --repo "$REPO" --branch "$SCREENS_BRANCH" --issue "$ISSUE" --run "$RUN_ID" --json-out screens.json \
+            --diff "$shots/diff.json"
           if [ ! -d pictures ]; then echo "No pictures to store."; exit 0; fi
           git init -q store
           git -C store remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"

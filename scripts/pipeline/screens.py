@@ -42,9 +42,34 @@ def pictures(directory: Path | None) -> dict[str, Path]:
     return dict(list(found.items())[:MAX_FILES])
 
 
-def collect(before: Path | None, after: Path | None, out: Path, repo: str, branch: str, issue: int, run: int) -> list[dict]:
+# Two captures of an unchanged screen differ by a handful of edge pixels (6 of 3 million, measured).
+# A screen counts as changed when at least one pixel in this many differs: about 60 pixels on a phone
+# screenshot, far below one changed letter.
+NOISE_ONE_IN = 50_000
+
+
+def differences(path: Path | None) -> dict[str, tuple[int, int]]:
+    """The pixel counts screen_diff.py wrote, keeping only entries that are two sane whole numbers.
+
+    The file comes from the job that runs the agent's code, so nothing in it is trusted to be well formed.
+    """
+    try:
+        loaded = json.loads(path.read_text()) if path else {}
+    except (OSError, ValueError):
+        return {}
+    counted = {}
+    for name, numbers in loaded.items() if isinstance(loaded, dict) else []:
+        pixels, total = (numbers.get("pixels"), numbers.get("total")) if isinstance(numbers, dict) else (None, None)
+        if all(type(value) is int for value in (pixels, total)) and 0 <= pixels <= total and total > 0:
+            counted[str(name)] = (pixels, total)
+    return counted
+
+
+def collect(before: Path | None, after: Path | None, out: Path, repo: str, branch: str, issue: int, run: int,
+            diff: Path | None = None) -> list[dict]:
     """Copy the usable pictures into out/issue-N/run-R/{before,after}/ and describe each screen."""
     old, new = pictures(before), pictures(after)
+    counted = differences(diff)
     folder = f"issue-{int(issue)}/run-{int(run)}"
     base = f"https://raw.githubusercontent.com/{repo}/{branch}/{folder}"
     screens = []
@@ -56,7 +81,12 @@ def collect(before: Path | None, after: Path | None, out: Path, repo: str, branc
             (out / folder / "before").mkdir(parents=True, exist_ok=True)
             shutil.copyfile(old[name], out / folder / "before" / name)
             entry["before"] = f"{base}/before/{name}"
-            entry["changed"] = old[name].read_bytes() != new[name].read_bytes()
+            if old[name].read_bytes() == new[name].read_bytes():
+                entry["changed"] = False
+            elif name[:-4] in counted:
+                pixels, total = counted[name[:-4]]
+                entry["changed"] = pixels * NOISE_ONE_IN >= total
+            # With no pixel count, files that differ are reported as changed: better a false alarm than a miss.
         screens.append(entry)
     return screens
 
@@ -71,11 +101,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--issue", type=int, required=True)
     parser.add_argument("--run", type=int, required=True)
     parser.add_argument("--json-out", type=Path, required=True)
+    parser.add_argument("--diff", type=Path, help="pixel counts written by screen_diff.py in the check job")
     args = parser.parse_args(argv)
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repo) or not re.fullmatch(r"[A-Za-z0-9_.-]+", args.branch):
         print("::error::unexpected repository or branch name")
         return 1
-    screens = collect(args.before, args.after, args.out, args.repo, args.branch, args.issue, args.run)
+    screens = collect(args.before, args.after, args.out, args.repo, args.branch, args.issue, args.run, args.diff)
     args.json_out.write_text(json.dumps(screens, indent=2) + "\n")
     print(f"{len(screens)} screen(s) prepared, {sum(1 for s in screens if s['changed'])} changed")
     return 0
