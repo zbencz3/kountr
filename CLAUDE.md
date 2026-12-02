@@ -9,6 +9,9 @@ on a fresh checkout and on a CI runner.
 history as charts. It has a home-screen widget with an interactive +1 button, Live Activities, Shortcuts,
 CSV import and export, and a one-time Pro purchase.
 
+**Before changing anything a user can see or do, read `docs/product/README.md`** and the file it points
+to for your task. It says what the product is for, which words to use, and what is not decided yet.
+
 The repository is also the test bed for an agentic release pipeline (issue → reviewed PR → TestFlight).
 See `README.md`.
 
@@ -25,6 +28,7 @@ See `README.md`.
 | `scripts/` | CI, release and agent-loop (`scripts/pipeline/`) scripts, with their own tests in `scripts/tests/` |
 | `.github/` | CI and release workflows, issue forms |
 | `docs/` | How the pipeline works: release train, decision records, owner checklists |
+| `docs/product/` | **What the product is**: features, free and Pro, the words the app uses, the design rules, known gaps |
 | `site/` | The live pipeline canvas published to GitHub Pages; static files, tests in `site/tests/` |
 
 Stack: Swift 6, SwiftUI, SwiftData with CloudKit sync, WidgetKit, ActivityKit, App Intents, StoreKit 2.

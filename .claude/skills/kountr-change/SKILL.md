@@ -19,6 +19,11 @@ One task, one small change. Work in this order.
 
 Read the file you will change and one test file that covers something similar before you edit.
 
+For a change to text, read `docs/product/words-and-copy.md` first; for a change to how something looks,
+`docs/product/design.md`; for anything that adds or changes what the app does, `docs/product/product.md`.
+If the thing you were asked to change is listed in `docs/product/known-gaps.md` as "not decided", stop
+and say so instead of deciding it yourself.
+
 ## 2. Make the change
 
 - Put logic where it can be tested: a view model or a type in `Kount/Utilities/`, not inside a view body.
