@@ -41,9 +41,12 @@ export const NODES = [
     ],
   },
   {
-    id: "plan", number: "3", title: "Plan", kind: "step", build: "planned", x: column(3), y: TOP,
-    summary: "A short plan posted on the issue before any code is written: files, approach, tests. Not built yet; today the agent goes from the frozen task straight to the change.",
-    facts: ["The task comes only from the Gate A snapshot, checked against its hash."],
+    id: "plan", number: "3", title: "Plan", kind: "step", build: "written", x: column(3), y: TOP,
+    summary: "For medium and large issues, the agent first reads the code and posts a short plan on the issue before any code is written: the approach, the files, what done means, the tests.",
+    facts: [
+      "Read and search tools only: nothing is edited, built or run while planning.",
+      "The plan is guidance. It cannot widen the task or what may be touched.",
+    ],
     links: [{ label: "How the agent loop works", href: file("docs/agent-loop.md") }],
   },
   {

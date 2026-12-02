@@ -25,6 +25,8 @@ from pathlib import Path
 
 # The agent's whole toolbox. Anything not listed here does not exist in its session.
 TOOLS = ("Read", "Glob", "Grep", "Edit", "Write")
+# For planning: the agent can look, not touch.
+READ_ONLY_TOOLS = ("Read", "Glob", "Grep")
 # Named again as denied, in case a future version adds a tool under a new default.
 DANGEROUS_TOOLS = ("Bash", "BashOutput", "KillShell", "NotebookEdit", "Task", "Agent", "WebSearch", "WebFetch",
                    "Read", "Write", "Edit", "Glob", "Grep")
@@ -36,14 +38,14 @@ def denied(allowed: tuple[str, ...]) -> str:
     return ",".join(tool for tool in DANGEROUS_TOOLS if tool not in allowed)
 
 
-def claude_command(model: str, max_turns: int, budget: float) -> list[str]:
+def claude_command(model: str, max_turns: int, budget: float, tools: tuple[str, ...] = TOOLS) -> list[str]:
     """The exact command line. The prompt goes in on standard input, never on the command line."""
     return [
         "claude", "-p",
         "--restricted",
-        "--tools", ",".join(TOOLS),
-        "--allowedTools", ",".join(TOOLS),
-        "--disallowedTools", denied(TOOLS),
+        "--tools", ",".join(tools),
+        "--allowedTools", ",".join(tools),
+        "--disallowedTools", denied(tools),
         "--strict-mcp-config",
         "--permission-mode", "dontAsk",
         "--model", model,
@@ -79,9 +81,9 @@ def summarize(raw: dict, model: str) -> dict:
     }
 
 
-def run_agent(command: list[str], prompt: str, timeout: int) -> dict:
+def run_agent(command: list[str], prompt: str, timeout: int, workdir: str | None = None) -> dict:
     try:
-        completed = subprocess.run(command, input=prompt, capture_output=True, text=True, timeout=timeout, check=False)
+        completed = subprocess.run(command, input=prompt, capture_output=True, text=True, timeout=timeout, check=False, cwd=workdir)
     except subprocess.TimeoutExpired:
         return {"is_error": True, "subtype": "timeout", "result": f"the agent did not finish within {timeout} seconds"}
     result = parse_result(completed.stdout)
@@ -104,6 +106,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--max-turns", type=int, default=40)
     parser.add_argument("--budget", type=float, default=1.00, help="US dollars for this attempt")
     parser.add_argument("--timeout", type=int, default=1200, help="seconds")
+    parser.add_argument("--read-only", action="store_true", help="planning: read and search tools only")
+    parser.add_argument("--workdir", help="the checkout the agent works in (default: the current directory)")
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--local-login", action="store_true",
                         help="for a rehearsal on a developer's machine: use the logged-in Claude Code account")
@@ -117,7 +121,8 @@ def main(argv: list[str]) -> int:
         summary = {"model": args.model, "ok": False, "stopped": "no model credential was configured", "num_turns": 0,
                    "duration_ms": 0, "total_cost_usd": 0.0, "result": ""}
     else:
-        raw = run_agent(claude_command(args.model, args.max_turns, args.budget), args.prompt.read_text(), args.timeout)
+        tools = READ_ONLY_TOOLS if args.read_only else TOOLS
+        raw = run_agent(claude_command(args.model, args.max_turns, args.budget, tools), args.prompt.read_text(), args.timeout, args.workdir)
         summary = summarize(raw, args.model)
 
     args.result_out.write_text(json.dumps(summary, indent=2) + "\n")

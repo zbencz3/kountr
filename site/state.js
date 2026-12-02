@@ -9,6 +9,7 @@ export const AGENT_WORKFLOW = "Gate A and agent run";
 // Job names in gate-a.yml and agent-attempt.yml, and the canvas node each one lights up. The jobs of
 // an attempt are reported as "Attempt 1 / <name>", so names are matched by their ending.
 export const AGENT_JOBS = {
+  "Plan the change": "plan",
   "Agent edits the code": "implement",
   "Check the agent's changes": "verify",
   "Check the patch and open the pull request": "pr",

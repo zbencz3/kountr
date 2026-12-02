@@ -33,3 +33,7 @@ fastlane/test_output
 
 # Private, machine-local agent instructions (never committed)
 CLAUDE.local.md
+
+# Python
+__pycache__/
+*.pyc
