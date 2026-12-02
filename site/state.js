@@ -40,13 +40,19 @@ export function stateOf(item) {
   return "skipped"; // skipped, neutral, stale
 }
 
+// A workflow with a `run-name` reports that as the run's name, so those are matched by their file.
+const WORKFLOW_FILES = { [AGENT_WORKFLOW]: ".github/workflows/gate-a.yml" };
+
+/** Whether a run belongs to the workflow with this name. */
+export const isRunOf = (run, workflowName) => run.name === workflowName || (run.path !== undefined && run.path === WORKFLOW_FILES[workflowName]);
+
 /**
  * The newest run of a workflow. Runs that did nothing are passed over: every push to main creates a
  * Release run whose jobs are all skipped until releases on merge are switched on.
  */
 export function latestRun(runs, workflowName) {
   const ofWorkflow = (runs ?? [])
-    .filter((run) => run.name === workflowName)
+    .filter((run) => isRunOf(run, workflowName))
     .sort((a, b) => new Date(b.run_started_at ?? b.created_at) - new Date(a.run_started_at ?? a.created_at));
   return ofWorkflow.find((run) => run.conclusion !== "skipped") ?? null;
 }

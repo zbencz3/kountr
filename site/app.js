@@ -2,7 +2,7 @@
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, RELEASE_WORKFLOW, deriveCanvas, latestRun, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, RELEASE_WORKFLOW, deriveCanvas, isRunOf, latestRun, stateOf } from "./state.js";
 
 const API = "https://api.github.com/repos/zbencz3/kountr";
 const REFRESH_MS = 5 * 60 * 1000; // at most four requests per refresh; the API allows 60 an hour without a login
@@ -184,7 +184,7 @@ function drawRuns(runs) {
   list.replaceChildren(...shown.map((run) => {
     const state = stateOf(run);
     const item = html("li", `run state-${state}`);
-    const link = html("a", "", run.name);
+    const link = html("a", "", isRunOf(run, AGENT_WORKFLOW) && run.name !== AGENT_WORKFLOW ? `${AGENT_WORKFLOW} · ${run.name}` : run.name);
     link.href = run.html_url;
     item.append(
       html("span", "dot"),
