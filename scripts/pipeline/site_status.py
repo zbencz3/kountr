@@ -83,6 +83,16 @@ def in_flight(runs: list[dict]) -> bool:
     return any(run.get("status") in ACTIVE and run.get("path") != OWN_FILE for run in runs)
 
 
+def open_pulls(fetch) -> list[dict]:
+    """Open pull requests: number, link and branch, so the page can send the owner straight to the one to review.
+
+    The branch name is a stranger's text on a pull request from a fork. The page only compares it with
+    `agent/issue-N`; it is cut to a sane length and never shown.
+    """
+    return [{"number": pull.get("number"), "html_url": pull.get("html_url"), "head": str((pull.get("head") or {}).get("ref", ""))[:120]}
+            for pull in fetch("pulls?state=open&per_page=50")]
+
+
 def unreleased(fetch) -> dict | None:
     """What main has that the newest released build does not: {"tag", "commits", "app_changed"}.
 
@@ -137,6 +147,7 @@ def main() -> int:
 
     status = build(fetch, datetime.now(timezone.utc))
     status["unreleased"] = unreleased(fetch)  # for the page's "ready to release" note
+    status["pulls"] = open_pulls(fetch)
     args.out.write_text(json.dumps(status, separators=(",", ":")) + "\n")
     moving = in_flight(status["runs"])
     if args.github_output:

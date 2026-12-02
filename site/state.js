@@ -159,15 +159,22 @@ function agentRow({ runs, agentJobs, issues }) {
   return { issue, title, node: "pr", state: "running", detail: "finishing", url: agent.html_url };
 }
 
+const PULLS_PAGE = "https://github.com/zbencz3/kountr/pulls";
+
+/** Steps where the owner acts. While one of them waits, tapping it goes to where the owner acts. */
+export const OWNER_STEPS = ["gateA", "merge", "release", "gateB"];
+
 /** An issue whose pull request is open: its checks, then the owner's merge. */
-function pullRequestRow(item, runs) {
+function pullRequestRow(item, runs, pulls) {
   const issue = item.number;
+  // Where the owner reviews it: the pull request itself, when the status file names it.
+  const pull = (pulls ?? []).find((candidate) => candidate.head === `agent/issue-${issue}`);
   const ci = (runs ?? []).filter((run) => run.name === CI_WORKFLOW && run.head_branch === `agent/issue-${issue}`)
     .sort((a, b) => new Date(b.run_started_at ?? b.created_at) - new Date(a.run_started_at ?? a.created_at))[0];
   const base = { issue, title: item.title ?? "", url: ci?.html_url ?? item.html_url };
   if (ci && ci.status !== "completed") return { ...base, node: "ci", state: "running", detail: "checks running" };
   if (ci && stateOf(ci) === "failed") return { ...base, node: "ci", state: "failed", detail: "checks failed" };
-  return { ...base, node: "merge", state: "waiting", short: "needs your review", detail: "waiting for the owner's review" };
+  return { ...base, url: pull?.html_url ?? base.url, node: "merge", state: "waiting", short: "needs your review", detail: "waiting for the owner's review" };
 }
 
 const gateRow = (item) => ({ issue: item.number, title: item.title ?? "", node: "gateA", state: "waiting", short: "needs approval",
@@ -181,12 +188,12 @@ const gateRow = (item) => ({ issue: item.number, title: item.title ?? "", node: 
  * In order: an agent run that has not finished; else an issue whose pull request is open (its CI, then
  * the owner's merge); else an issue triage cleared that waits for the owner at Gate A.
  */
-export function findFocus({ runs, agentJobs, issues }) {
+export function findFocus({ runs, agentJobs, issues, pulls }) {
   const open = openIssues(issues);
   const agent = agentRow({ runs, agentJobs, issues });
   if (agent) return agent;
   const withPullRequest = open.filter((item) => labelsOf(item).includes("agent:pr-open")).sort((a, b) => b.number - a.number)[0];
-  if (withPullRequest) return pullRequestRow(withPullRequest, runs);
+  if (withPullRequest) return pullRequestRow(withPullRequest, runs, pulls);
   const atGate = open.filter(atGateA).sort((a, b) => a.number - b.number)[0];
   return atGate ? gateRow(atGate) : null;
 }
@@ -198,7 +205,7 @@ export function findFocus({ runs, agentJobs, issues }) {
  * An approved issue that waits for the agent says how many are ahead of it. The order of that queue is
  * the time each issue was approved (`queued_at` in the status file), as in scripts/pipeline/agent_queue.py.
  */
-export function inFlight({ runs, agentJobs, issues }) {
+export function inFlight({ runs, agentJobs, issues, pulls }) {
   const open = openIssues(issues);
   const working = agentRow({ runs, agentJobs, issues });
   const queue = open.filter((item) => labelsOf(item).includes("agent:queued"))
@@ -208,7 +215,7 @@ export function inFlight({ runs, agentJobs, issues }) {
   for (const item of open) {
     if (working && item.number === working.issue) continue;
     const names = labelsOf(item);
-    if (names.includes("agent:pr-open")) rows.push(pullRequestRow(item, runs));
+    if (names.includes("agent:pr-open")) rows.push(pullRequestRow(item, runs, pulls));
     else if (names.includes("agent:queued")) {
       // The issue being worked on is still in the queue, at its front; if the run's issue is unknown, count it too.
       const ahead = queue.indexOf(item.number) + (working && !queue.includes(working.issue) ? 1 : 0);
@@ -342,7 +349,8 @@ export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
     state: counts.pulls > 0 ? "waiting" : "idle",
     label: counts.pulls > 0 ? `${plural(counts.pulls, "pull request")} waiting` : "nothing to review",
     short: counts.pulls > 0 ? `${counts.pulls} to review` : "nothing to review",
-    url: "https://github.com/zbencz3/kountr/pulls",
+    // One pull request: straight to it. Several: the list.
+    url: counts.pulls === 1 ? ((issues ?? []).find((item) => item.pull_request)?.html_url ?? PULLS_PAGE) : PULLS_PAGE,
   };
 
   const ci = latestRun(runs, CI_WORKFLOW);

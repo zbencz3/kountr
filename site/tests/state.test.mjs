@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, openCounts, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, openCounts, OWNER_STEPS, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -519,4 +519,26 @@ test("the offer shows on the release step, except while that step is part of an 
   assert.ok(idle.release.short.length <= 22);
   assert.ok(NODES.find((node) => node.id === "release").links.some((link) => link.href === RELEASE_START));
   assert.ok(readFileSync(new URL("../../.github/workflows/release.yml", import.meta.url), "utf8").includes("workflow_dispatch:"));
+});
+
+test("the merge step leads to the pull request itself", async () => {
+  // "Tapping Human merge should take me to the PR": it led to the issue, or to the list.
+  const issues = [numbered(35, "Widget name", "agent:pr-open")];
+  const pulls = [{ number: 39, html_url: "https://example.test/pull/39", head: "agent/issue-35" }, { number: 40, html_url: "https://example.test/pull/40", head: "docs/other" }];
+  const done = agentRun("completed", "success", "Issue #35");
+  const ci = run("CI", "completed", "success", "2026-12-02T09:10:00Z", { head_branch: "agent/issue-35" });
+  const { live, focus } = deriveCanvas({ runs: [done, ci], releaseJobs: [], agentJobs: [], issues, pulls });
+  assert.deepEqual([focus.node, focus.url, live.merge.url], ["merge", "https://example.test/pull/39", "https://example.test/pull/39"]);
+  assert.equal(inFlight({ runs: [done, ci], agentJobs: [], issues, pulls })[0].url, "https://example.test/pull/39");
+  // A status file without the list (an older one) still gives a link.
+  assert.equal(findFocus({ runs: [done, ci], agentJobs: [], issues }).url, ci.html_url);
+
+  // Nothing followed: one open pull request is linked directly, several lead to the list.
+  const one = [{ ...numbered(41, "A pull request"), pull_request: {} }];
+  assert.equal(deriveLive({ runs: [], releaseJobs: [], agentJobs: [], issues: one }).merge.url, "https://example.test/issues/41");
+  const two = [...one, { ...numbered(42, "Another"), pull_request: {} }];
+  assert.equal(deriveLive({ runs: [], releaseJobs: [], agentJobs: [], issues: two }).merge.url, "https://github.com/zbencz3/kountr/pulls");
+
+  const { NODES } = await import("../pipeline.js");
+  assert.deepEqual(OWNER_STEPS.filter((id) => id !== "release").sort(), NODES.filter((node) => node.kind === "gate").map((node) => node.id).sort());
 });
