@@ -125,6 +125,8 @@ How a run goes:
 8. **When the issue closes**, a small workflow (`tidy.yml`) takes off the labels that tracked its progress
    (`ready-for-gate`, `agent:go`, `agent:pr-open`, `needs-human` and the like). The labels that describe it stay.
 
+Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
+
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens
 (event list, Settings, What's New) on the change and on `main`, with a fixed clock and status bar. Two
 captures of an unchanged screen still differ by a few edge pixels (6 of 3 million, measured on the first
