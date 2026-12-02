@@ -40,7 +40,7 @@ class ProtectedPathTests(unittest.TestCase):
         return protected_paths.review(protected_paths.parse_raw(raw(*changes)))
 
     def test_ordinary_app_changes_pass(self):
-        result = self.review(("M", "Kount/Views/SettingsView.swift"), ("A", "Kount/Resources/WhatsNew.json"),
+        result = self.review(("M", "Kount/Views/SettingsView.swift"), ("A", "Kount/Resources/WhatsNew/2026-12-02-issue-12.json"),
                              ("M", "Kount.xcodeproj/project.pbxproj"), ("A", "KountTests/NewTests.swift"), ("M", "docs/release.md"))
         self.assertEqual(result, {"violations": [], "flags": []})
 

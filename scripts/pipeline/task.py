@@ -32,7 +32,8 @@ How to work:
 - First read CLAUDE.md and .claude/skills/kountr-change/SKILL.md, and follow them.
 - Make the smallest change that completes the task. Do not refactor or tidy anything else.
 - Add or update a unit test for the behaviour you change. If the change is visible to a user, add an
-  entry at the top of Kount/Resources/WhatsNew.json with "issue" set to the task's issue number.
+  entry as a NEW file Kount/Resources/WhatsNew/<today's date>-issue-<the task's issue number>.json, with
+  "issue" set to that number. Do not edit another entry's file.
 - Do not touch the protected areas listed in CLAUDE.md. If the task cannot be done without touching
   one, stop and say so in your final message; do not attempt it.
 - You have file tools only. You cannot run the build or the tests, commit, push or open a pull request,

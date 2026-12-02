@@ -110,12 +110,19 @@ Conventional commits, one concern per commit: `feat|fix|refactor|chore|docs|test
 
 ## What's New
 
-The app's What's New screen (Settings → What's New) lists every change that ships. It is fed by
-`Kount/Resources/WhatsNew.json`, newest first.
+The app's What's New screen (Settings → What's New) lists every change that ships, newest first. It is fed
+by the folder `Kount/Resources/WhatsNew/`: **one small file per change**, so two changes made at the same
+time never edit the same file.
 
-- A change a user can see adds one entry at the top of that file, in the same pull request:
+- A change a user can see adds one new file there, in the same pull request, holding one entry:
   `date` (`yyyy-MM-dd`), `title` (at most 60 characters), `detail` (at most 200), and `issue` (the issue
   number) when the change came from an issue.
+- The file is named `<date>-issue-<number>.json` for a change that came from an issue
+  (`2026-12-02-issue-35.json`), and `<date>-<slug>.json` otherwise, the slug being 3 to 40 lower-case
+  letters, digits and hyphens (`2026-12-01-release-pipeline.json`). The date and the issue number in the
+  name must be the ones in the entry.
+- Never edit or reorder another entry's file. The app sorts them: newest day first; on one day, changes
+  from issues first (higher number first), then the others.
 - Write it for a user of the app, in plain words: what is different for them, not how it was done.
 - A change with nothing to see (refactoring, tests, the pipeline) adds no entry.
 - `KountTests/WhatsNewTests.swift` checks the file. Do not change those tests to make an entry pass.

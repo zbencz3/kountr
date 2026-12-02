@@ -46,6 +46,9 @@ Written for the person using the app, not for developers. Title at most 60 chara
 Say what changed for them: "With no events yet, the main screen now says what to do next", not "Updated
 EmptyStateView copy".
 
+Each entry is its own file in `Kount/Resources/WhatsNew/` (the naming rule is in `CLAUDE.md`). A change adds
+a file; it never edits another change's entry.
+
 ## Languages
 
 English only today. All text is written directly in the views; there is no translation file. Adding a
