@@ -36,8 +36,8 @@ flowchart LR
     classDef written fill:#0d2b12,stroke:#34C759,color:#eaffea,stroke-dasharray:4 3
     classDef gate fill:#2b2500,stroke:#FFD60A,color:#fff7cc
     class I,CI,R built
-    class X written
-    class T,P,M,V,PR,S planned
+    class T,X written
+    class P,M,V,PR,S planned
     class GA,H,GB gate
 ```
 
@@ -51,8 +51,8 @@ public GitHub API in your browser.
 | Step | What happens | Status |
 |---|---|---|
 | 1 Intake | Issues come in through [forms](.github/ISSUE_TEMPLATE) for bugs, features, chores and text or colour changes | built |
-| 2 Triage | A model labels the issue and scores its risk. It has no tools and cannot write | planned |
-| Gate A | Only the owner's approval starts work | planned |
+| 2 Triage | A model labels the issue and scores its risk. It has no tools and cannot write. See [the agent loop](docs/agent-loop.md) | written, not run yet |
+| Gate A | Only the owner's approval starts work, and it freezes the task so later edits cannot change it | written, not run yet |
 | 3–6 Plan, implement, verify, PR | A coding agent works on a branch with spend, time and turn limits, then opens a PR with evidence | planned |
 | 7 CI and review | Build, tests, coverage gate and secret scan on every PR; a second model reviews and can only comment | CI built, review planned |
 | Human review | A person merges. The agent cannot | always |

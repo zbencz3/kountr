@@ -1,0 +1,2 @@
+# Installed only in the triage job that calls the model. Everything else in scripts/ is standard library.
+anthropic==2.16.0

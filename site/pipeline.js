@@ -20,16 +20,25 @@ export const NODES = [
     links: [{ label: "Issue forms", href: `${REPO}/issues/new/choose` }],
   },
   {
-    id: "triage", number: "2", title: "Triage", kind: "step", build: "planned", x: column(1), y: TOP,
+    id: "triage", number: "2", title: "Triage", kind: "step", build: "written", x: column(1), y: TOP,
     summary: "A small model labels the issue and scores its risk.",
-    facts: ["No tools, no write access: it returns JSON and ordinary code applies the labels."],
-    links: [],
+    facts: [
+      "No tools, no write access: it returns JSON and ordinary code applies the labels.",
+      "An issue that mentions a protected area goes to a person, whatever the model says.",
+    ],
+    links: [
+      { label: "triage.yml", href: file(".github/workflows/triage.yml") },
+      { label: "How the agent loop works", href: file("docs/agent-loop.md") },
+    ],
   },
   {
-    id: "gateA", number: "A", title: "Gate A", kind: "gate", build: "planned", x: column(2), y: TOP,
+    id: "gateA", number: "A", title: "Gate A", kind: "gate", build: "written", x: column(2), y: TOP,
     summary: "The owner decides whether the agent may work on the issue. Approving freezes a snapshot of the issue; later comments cannot change the task.",
-    facts: ["Only the owner's approval starts work."],
-    links: [],
+    facts: ["Only the owner's approval starts work.", "No model and no secret is involved in this step."],
+    links: [
+      { label: "gate-a.yml", href: file(".github/workflows/gate-a.yml") },
+      { label: "How the agent loop works", href: file("docs/agent-loop.md") },
+    ],
   },
   {
     id: "plan", number: "3", title: "Plan", kind: "step", build: "planned", x: column(3), y: TOP,

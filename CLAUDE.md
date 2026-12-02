@@ -22,7 +22,7 @@ See `README.md`.
 | `KountTests/` | Unit tests (Swift Testing) |
 | `KountUITests/` | UI tests (XCTest) |
 | `project.yml` | XcodeGen project definition, the source of truth for `Kount.xcodeproj` |
-| `scripts/` | CI and release helper scripts, with their own tests in `scripts/tests/` |
+| `scripts/` | CI, release and agent-loop (`scripts/pipeline/`) scripts, with their own tests in `scripts/tests/` |
 | `.github/` | CI and release workflows, issue forms |
 | `docs/` | How the pipeline works: release train, decision records, owner checklists |
 | `site/` | The live pipeline canvas published to GitHub Pages; static files, tests in `site/tests/` |
