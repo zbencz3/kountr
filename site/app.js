@@ -11,6 +11,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 const byId = Object.fromEntries(NODES.map((node) => [node.id, node]));
 let live = {};
+let shownAt = null; // when the status on screen was written; null until one has loaded
 let focus = null; // the issue in flight and the step it is at, when there is one
 let selected = "release";
 
@@ -223,12 +224,19 @@ async function refresh() {
     if (focus) selected = focus.node;
     drawRuns(status.runs);
     stamp.textContent = `status from GitHub · ${clock(status.at)}`;
+    shownAt = status.at;
     const age = Date.now() - new Date(status.at).getTime();
     if (age > STALE_MS) explain("This status is old: the workflow that refreshes it has not run for a while.", `status.json was written at ${status.at}`);
     else problem.hidden = true;
   } catch (error) {
-    explain("The status could not be loaded, so the canvas shows only which steps exist.", String(error.message ?? error));
-    stamp.textContent = "status unavailable";
+    // A refresh that fails keeps what is on screen: the last status is better than none.
+    if (shownAt) {
+      explain(`Showing the status from ${clock(shownAt)}. The latest update did not load; the page retries every minute.`, String(error.message ?? error));
+      stamp.textContent = `status from GitHub · ${clock(shownAt)} (not refreshed)`;
+    } else {
+      explain("Live status did not load. You can still explore the steps below; the page retries every minute.", String(error.message ?? error));
+      stamp.textContent = "live status not available";
+    }
   }
   drawNow();
   drawCanvas();
