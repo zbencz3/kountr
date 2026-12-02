@@ -1,0 +1,5 @@
+{
+  "date": "2026-12-01",
+  "title": "Built by the release pipeline",
+  "detail": "Builds are now signed and sent to TestFlight by an automated workflow, with nobody opening Xcode."
+}

@@ -134,7 +134,7 @@ How a run goes:
 3. **Its work leaves that job as a patch file and a SHA-256.** Every later job uses the patch only if
    its hash is the one the agent job put out.
 4. **A second job checks it.** It applies the patch to a clean checkout and refuses protected paths
-   **before anything is built**. Then it regenerates the project, validates the What's New file, builds
+   **before anything is built**. Then it regenerates the project, validates the What's New entries, builds
    and runs the unit tests, using the check script from a separate, untouched checkout.
 5. **If the build or the tests fail, there is one more attempt**, with the budget that is left. It is a
    fresh run that starts from the first attempt's changes and gets what the checks reported, fenced as
@@ -149,9 +149,10 @@ How a run goes:
 8. **When the issue closes**, a small workflow (`tidy.yml`) takes off the labels that tracked its progress
    (`ready-for-gate`, `agent:go`, `agent:pr-open`, `needs-human` and the like). The labels that describe it stay.
 
-**When main overtakes a pull request.** Several agent changes can wait for a merge at once, and every one of
-them adds its entry at the top of `WhatsNew.json`, so merging one usually makes the others conflict. GitHub
-runs no checks on a conflicting pull request. Nobody resolves it by hand: on every push to main, `redo.yml`
+**When main overtakes a pull request.** Several agent changes can wait for a merge at once. The usual
+cause of a conflict between them is gone: every change used to add its entry at the top of one file,
+`WhatsNew.json`, and now adds its own file in `Kount/Resources/WhatsNew/`. Two changes can still touch the
+same code, and GitHub runs no checks on a conflicting pull request. Nobody resolves it by hand: on every push to main, `redo.yml`
 finds the agent's conflicting pull requests and puts their issues back in the queue, and each run replaces
 the branch and updates the same pull request from the new main. After three redos a change is handed to a
 person.
