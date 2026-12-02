@@ -23,6 +23,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_queue  # noqa: E402
+import ledger  # noqa: E402
+import metrics  # noqa: E402
 import sanitize  # noqa: E402
 
 AGENT_FILE = ".github/workflows/gate-a.yml"
@@ -137,6 +139,7 @@ def main() -> int:
     parser.add_argument("--repo", required=True)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--github-output", type=Path)
+    parser.add_argument("--ledger", type=Path, help="runs.jsonl from the pipeline-data branch, if it could be read")
     args = parser.parse_args()
 
     def fetch(path: str):
@@ -148,6 +151,8 @@ def main() -> int:
     status = build(fetch, datetime.now(timezone.utc))
     status["unreleased"] = unreleased(fetch)  # for the page's "ready to release" note
     status["pulls"] = open_pulls(fetch)
+    lines = ledger.read(args.ledger.read_text()) if args.ledger and args.ledger.exists() else []
+    status["metrics"] = metrics.build(lines, metrics.agent_pulls(fetch("pulls?state=all&per_page=100"), args.repo))
     args.out.write_text(json.dumps(status, separators=(",", ":")) + "\n")
     moving = in_flight(status["runs"])
     if args.github_output:

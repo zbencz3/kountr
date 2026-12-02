@@ -156,6 +156,14 @@ finds the agent's conflicting pull requests and puts their issues back in the qu
 the branch and updates the same pull request from the new main. After three redos a change is handed to a
 person.
 
+**The ledger and the numbers.** Every agent run that had its turn appends one line to `runs.jsonl` on the
+`pipeline-data` branch: issue, start and end, attempts, whether the first attempt passed, the outcome as a
+short code, and the model cost. The line holds numbers, dates and codes only; the job that writes it holds
+the App's token and never sees issue or pull request text. The live page's "What the agent has done"
+section is built from it (`scripts/pipeline/metrics.py`): merged changes, acceptance and first-pass rate
+with 95% intervals, spend including failed runs, median times, and every run without a pull request by
+reason.
+
 Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens
