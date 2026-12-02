@@ -41,11 +41,13 @@ def joined_at(events: list[dict]) -> str:
 def in_order(fetch, certain: int | None = None) -> list[int]:
     """The numbers of the queued issues, front of the queue first.
 
-    GitHub's list of issues by label lags a few seconds behind a label that was just added. `certain`
-    is an issue the caller is about to act on: it is looked up directly, which does not lag, and counts
-    as queued when it carries the label even if the list has not caught up.
+    GitHub's lists lag behind a label that was just added. `certain` is an issue the caller is about to
+    act on: it is looked up directly, which does not lag, and counts as queued when it carries the label
+    even if the list has not caught up.
     """
-    issues = fetch(f"issues?state=open&labels={QUEUED}&per_page=100", pages=True)
+    # All open issues, filtered here. Asking GitHub for "issues with this label" was seen to answer with
+    # an empty list for several minutes after the label was added.
+    issues = fetch("issues?state=open&per_page=100", pages=True)
     numbers = [issue["number"] for issue in issues
                if "pull_request" not in issue and type(issue.get("number")) is int
                and any(label.get("name") == QUEUED for label in issue.get("labels") or [])]

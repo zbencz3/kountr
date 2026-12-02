@@ -133,6 +133,13 @@ class TurnTests(unittest.TestCase):
             return {"number": 37, "state": "closed", "labels": [{"name": "agent:queued"}]}
         self.assertFalse(agent_queue.turn(fetch, 37, 1)[0])
 
+    def test_the_queue_is_not_read_through_github_s_label_filter(self):
+        """Asked for "open issues labelled agent:queued", GitHub answered with nothing for minutes while issue 37 carried the label."""
+        repo = Repo({37: [labeled("2026-12-02T16:05:00Z")]})
+        self.assertEqual(agent_queue.in_order(repo), [37])
+        listing = [call for call in repo.calls if call.startswith("issues?")]
+        self.assertEqual(listing, ["issues?state=open&per_page=100"])
+
     def test_a_second_run_for_the_same_issue_steps_aside_for_the_older_one(self):
         queued = {10: [labeled("2026-12-02T10:00:00Z")]}
         repo = Repo(queued, runs=[run(50, 10), run(60, 10)], jobs={50: FROZEN, 60: FROZEN})
