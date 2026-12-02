@@ -27,6 +27,17 @@ body:
       label: What is not part of this?
       description: Optional. Anything that should be left for later.
   - type: dropdown
+    id: tier
+    attributes:
+      label: Who gets it?
+      description: Every feature needs this answer before work starts.
+      options:
+        - Free for everyone
+        - Part of Kountr Pro
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
     id: area
     attributes:
       label: Which part of the app?
@@ -37,7 +48,8 @@ body:
         - Widget or Live Activity
         - Shortcuts
         - Import or export
-        - Settings or app lock
+        - Settings
+        - App lock (Face ID)
         - Something new
     validations:
       required: true
