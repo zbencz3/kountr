@@ -126,7 +126,8 @@ class WorkflowTests(unittest.TestCase):
 
     def test_the_job_that_restarts_the_workflow_sees_one_flag_and_is_bounded(self):
         again = self.job("again")
-        self.assertIn("if: needs.status.outputs.in_flight == 'true'", again)
+        # A publish that failed once (it did: "No artifacts named github-pages") must not end the chain.
+        self.assertIn("if: always() && needs.status.outputs.in_flight == 'true'", again)
         self.assertEqual(again.count("permissions:\n      actions: write\n"), 1)
         self.assertIn('[ "$ROUND" -ge 45 ]', again)
         self.assertIn("select(.id > $RUN_ID", again)
@@ -140,7 +141,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(status.count("if: steps.newer.outputs.superseded != 'true'"), 3)
         self.assertIn("if: needs.status.outputs.superseded != 'true'", self.job("deploy"))
         # A run that stepped aside wrote no status, so it has no "in flight" answer and starts nothing.
-        self.assertIn("if: needs.status.outputs.in_flight == 'true'", self.job("again"))
+        self.assertIn("if: always() && needs.status.outputs.in_flight == 'true'", self.job("again"))
 
     def test_it_runs_when_the_pipeline_moves(self):
         for name in ("CI", "Triage", "Gate A and agent run", "Review agent", "Release"):
