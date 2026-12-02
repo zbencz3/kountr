@@ -97,6 +97,15 @@ class GateWorkflowTests(unittest.TestCase):
         for name in ("gate-a.yml", "agent-attempt.yml"):
             self.assertNotIn("pattern:", (WORKFLOWS / name).read_text(), name)
 
+    def test_a_successful_run_replaces_an_earlier_failure_s_comment_and_label(self):
+        report = self.TEXT[self.TEXT.index("\n  report:\n"):]
+        success = report[report.index('if [ "$PUBLISHED" = "true" ]; then'):report.index("last=1")]
+        self.assertIn("labels/needs-human", success)
+        self.assertIn("'### The agent opened a pull request'", success)
+        self.assertIn('--marker "<!-- kountr:agent-run -->"', success)
+        # Only a number read back from GitHub is put in the comment, never a title.
+        self.assertIn('[[ "$pr" =~ ^[0-9]+$ ]]', success)
+
     def test_only_one_agent_runs_at_a_time(self):
         self.assertIn("group: agent-model", job((WORKFLOWS / "agent-attempt.yml").read_text(), "agent"))
 

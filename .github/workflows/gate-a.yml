@@ -519,6 +519,16 @@ jobs:
           gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:queued" > /dev/null 2>&1 || true
           if [ "$PUBLISHED" = "true" ]; then
             gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent:pr-open"
+            # An earlier run on this issue may have failed: take its label and its explanation away.
+            gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/needs-human" > /dev/null 2>&1 || true
+            pr="$(gh pr list --repo "$REPO" --head "agent/issue-$ISSUE" --state open --json number --jq '.[0].number // empty')"
+            where="on the branch \`agent/issue-$ISSUE\`"
+            if [[ "$pr" =~ ^[0-9]+$ ]]; then where="#$pr"; fi
+            printf '%s\n' '<!-- kountr:agent-run -->' '### The agent opened a pull request' '' \
+              "The change for this issue is in $where. It passed the build and the tests; a person reviews and merges it." '' \
+              "[The run]($RUN_URL)" > "$RUNNER_TEMP/comment.md"
+            python3 -I "$GITHUB_WORKSPACE/scripts/pipeline/upsert_comment.py" --repo "$REPO" --issue "$ISSUE" \
+              --body-file "$RUNNER_TEMP/comment.md" --marker "<!-- kountr:agent-run -->"
             exit 0
           fi
           last=1
