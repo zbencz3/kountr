@@ -354,3 +354,13 @@ test("the flow names every node once and the agent run names itself after the is
   const gate = readFileSync(new URL("../../.github/workflows/gate-a.yml", import.meta.url), "utf8");
   assert.ok(gate.includes('\nrun-name: "Issue #${{ github.event.issue.number || inputs.issue }}"\n'));
 });
+
+test("an agent run is found by its workflow file, because run-name replaces the run's name", () => {
+  // The shape GitHub returned for the first run after run-name was added.
+  const named = { name: "Issue #17", display_title: "Issue #17", path: ".github/workflows/gate-a.yml", status: "in_progress", conclusion: null,
+    run_started_at: "2026-12-02T09:40:00Z", html_url: "https://example.test/run" };
+  assert.equal(latestRun([named], AGENT_WORKFLOW), named);
+  assert.equal(latestRun([named], "CI"), null);
+  const { live, focus } = deriveCanvas({ runs: [named], releaseJobs: [], agentJobs: checking, issues: [] });
+  assert.deepEqual([focus.issue, focus.node, live.verify.current], [17, "verify", true]);
+});
