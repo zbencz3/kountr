@@ -348,19 +348,55 @@ jobs:
             echo "reason=the change touches protected paths or breaks a limit (see the run log)" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Store the before and after pictures
+        # On a branch that holds nothing but pictures, so the pull request can show them. The files come
+        # from the job that ran the agent's code: they are checked as PNG files and never opened.
+        id: screens
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          RUN_ID: ${{ github.run_id }}
+          SCREENS_BRANCH: agent-screenshots
+        run: |
+          shots="handoff/checks-attempt-$ATTEMPT/screens"
+          python3 -I pipeline/scripts/pipeline/screens.py --before "$shots/before" --after "$shots/after" --out pictures \
+            --repo "$REPO" --branch "$SCREENS_BRANCH" --issue "$ISSUE" --run "$RUN_ID" --json-out screens.json
+          if [ ! -d pictures ]; then echo "No pictures to store."; exit 0; fi
+          git init -q store
+          git -C store remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          if git -C store fetch -q --depth 1 origin "$SCREENS_BRANCH" 2> /dev/null; then
+            git -C store checkout -q -b "$SCREENS_BRANCH" FETCH_HEAD
+          else
+            git -C store checkout -q --orphan "$SCREENS_BRANCH"
+          fi
+          cp -R pictures/. store/
+          bot_id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
+          git -C store config user.name "${APP_SLUG}[bot]"
+          git -C store config user.email "${bot_id}+${APP_SLUG}[bot]@users.noreply.github.com"
+          git -C store add --all
+          git -C store commit -q -m "Screens for issue #${ISSUE}, run ${RUN_ID}"
+          git -C store push -q origin "HEAD:refs/heads/$SCREENS_BRANCH"
+          echo "stored=true" >> "$GITHUB_OUTPUT"
+
       - name: Write the pull request text
         if: steps.check.outputs.ok == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          SCREENS_STORED: ${{ steps.screens.outputs.stored }}
         run: |
           set -o pipefail
+          # Pictures are shown only if they were stored; a link to a picture that is not there helps nobody.
+          if [ "$SCREENS_STORED" != "true" ]; then echo '[]' > screens.json; fi
           # The task is read again from the approval snapshot, not taken from an earlier job's files.
           gh api "repos/$REPO/issues/$ISSUE/comments" --paginate --slurp | jq 'add' > comments.json
           python3 -I pipeline/scripts/pipeline/task.py --comments comments.json --expect-sha256 "$SNAPSHOT_SHA256" --task-out task.json
           python3 -I pipeline/scripts/pipeline/evidence.py pr --task task.json --planning handoff/agent-plan/result.json \
             --result handoff/agent-attempt-1/result.json --result handoff/agent-attempt-2/result.json \
             --checks "handoff/checks-attempt-$ATTEMPT/checks.json" \
-            --files files.json --flags flags.txt --run-url "$RUN_URL" --title-out title.txt --body-out body.md
+            --files files.json --flags flags.txt --screens screens.json --run-url "$RUN_URL" \
+            --title-out title.txt --body-out body.md
 
       - name: Push the agent's branch
         id: push
