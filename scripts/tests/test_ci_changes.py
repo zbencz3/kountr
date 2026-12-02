@@ -18,7 +18,7 @@ class NeedsBuildTests(unittest.TestCase):
 
     def test_anything_in_the_app_means_build(self):
         for path in ("Kount/Views/SettingsView.swift", "KountWidget/KountWidget.swift", "Shared/Models/TrackedEvent.swift",
-                     "KountTests/WhatsNewTests.swift", "KountUITests/ScreenshotTests.swift", "Kount/Resources/WhatsNew.json",
+                     "KountTests/WhatsNewTests.swift", "KountUITests/ScreenshotTests.swift", "Kount/Resources/WhatsNew/2026-12-02-issue-35.json",
                      "Kount.xcodeproj/project.pbxproj", "project.yml", "Kount/Info.plist"):
             self.assertTrue(ci_changes.needs_build(["README.md", path])[0], path)
 

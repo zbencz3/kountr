@@ -78,7 +78,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-        run: python3 -I scripts/pipeline/site_status.py --repo "$REPO" --out "$RUNNER_TEMP/status.json" --github-output "$GITHUB_OUTPUT"
+        run: |
+          # The ledger of agent runs, if the branch exists yet. Without it the numbers simply start empty.
+          gh api "repos/$REPO/contents/runs.jsonl?ref=pipeline-data" --jq .content 2> /dev/null | base64 -d > "$RUNNER_TEMP/runs.jsonl" || : > "$RUNNER_TEMP/runs.jsonl"
+          python3 -I scripts/pipeline/site_status.py --repo "$REPO" --out "$RUNNER_TEMP/status.json" --github-output "$GITHUB_OUTPUT" \
+            --ledger "$RUNNER_TEMP/runs.jsonl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.newer.outputs.superseded != 'true'
         with:
@@ -108,7 +112,7 @@ jobs:
         with:
           persist-credentials: false
       - name: The canvas logic passes its tests
-        run: node --test site/tests/state.test.mjs
+        run: node --test site/tests/*.test.mjs
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site-status
@@ -116,7 +120,7 @@ jobs:
       - name: Leave the tests out of the published site
         run: |
           mkdir "$RUNNER_TEMP/site"
-          cp site/index.html site/style.css site/app.js site/state.js site/pipeline.js "$RUNNER_TEMP/status/status.json" "$RUNNER_TEMP/site/"
+          cp site/index.html site/style.css site/app.js site/state.js site/pipeline.js site/metrics.js "$RUNNER_TEMP/status/status.json" "$RUNNER_TEMP/site/"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

@@ -24,16 +24,21 @@ def labeled(time, name="agent:queued"):
 class Repo:
     """A stand-in for the GitHub API: queued issues with the times they were labelled, and workflow runs."""
 
-    def __init__(self, queued, runs=(), jobs=None):
+    def __init__(self, queued, runs=(), jobs=None, not_listed_yet=()):
         self.queued, self.runs, self.jobs, self.calls = dict(queued), list(runs), jobs or {}, []
+        self.not_listed_yet = set(not_listed_yet)  # labelled a moment ago: the list by label has not caught up
 
     def __call__(self, path, pages=False):
         self.calls.append(path)
         if path.startswith("issues?"):
             return [{"number": number, "labels": [{"name": "agent:queued"}, {"name": "type:copy"}], "title": "never read"}
-                    for number in self.queued]
-        if path.startswith("issues/"):
+                    for number in self.queued if number not in self.not_listed_yet]
+        if path.startswith("issues/") and "/events" in path:
             return self.queued[int(path.split("/")[1])]
+        if path.startswith("issues/"):  # one issue, looked up directly: never behind
+            number = int(path.split("/")[1])
+            return {"number": number, "state": "open", "title": "never read",
+                    "labels": [{"name": "agent:queued"}] if number in self.queued else [{"name": "type:copy"}]}
         if path.startswith("actions/workflows/"):
             return {"workflow_runs": self.runs}
         return {"jobs": self.jobs.get(int(path.split("/")[2]), [])}
@@ -110,6 +115,30 @@ class TurnTests(unittest.TestCase):
         go, reason = agent_queue.turn(Repo({}), 9, 1)
         self.assertFalse(go)
         self.assertIn("not in the queue", reason)
+
+    def test_a_label_added_a_moment_ago_counts_even_if_the_list_by_label_lags(self):
+        """The redo of issue 37 was labelled and started at once; its run saw 'not in the queue' and the queue stood still."""
+        repo = Repo({37: [labeled("2026-12-02T16:05:00Z")]}, not_listed_yet=[37])
+        go, reason = agent_queue.turn(repo, 37, 1)
+        self.assertTrue(go, reason)
+        # It still waits its turn behind an issue that was queued earlier.
+        behind = Repo({36: [labeled("2026-12-02T16:00:00Z")], 37: [labeled("2026-12-02T16:05:00Z")]}, not_listed_yet=[37])
+        go, reason = agent_queue.turn(behind, 37, 1)
+        self.assertFalse(go)
+        self.assertIn("#36 is at the front", reason)
+        # A closed issue, or a pull request, is not let in this way.
+        def fetch(path, pages=False):
+            if path.startswith("issues?"):
+                return []
+            return {"number": 37, "state": "closed", "labels": [{"name": "agent:queued"}]}
+        self.assertFalse(agent_queue.turn(fetch, 37, 1)[0])
+
+    def test_the_queue_is_not_read_through_github_s_label_filter(self):
+        """Asked for "open issues labelled agent:queued", GitHub answered with nothing for minutes while issue 37 carried the label."""
+        repo = Repo({37: [labeled("2026-12-02T16:05:00Z")]})
+        self.assertEqual(agent_queue.in_order(repo), [37])
+        listing = [call for call in repo.calls if call.startswith("issues?")]
+        self.assertEqual(listing, ["issues?state=open&per_page=100"])
 
     def test_a_second_run_for_the_same_issue_steps_aside_for_the_older_one(self):
         queued = {10: [labeled("2026-12-02T10:00:00Z")]}
