@@ -7,6 +7,7 @@ run-name: "Issue #${{ github.event.issue.number || inputs.issue }}"
 #
 # Who holds what (see docs/agent-loop.md):
 #   freeze     permission to comment and label. No model, no secret.
+#   turn       read-only. Decides whether this issue is at the front of the queue (see below).
 #   plan       (medium and large issues only) the model credential; the agent can read and search,
 #              nothing else. A second job with no secret posts the plan on the issue.
 #   attempt    (agent-attempt.yml, run once or twice) one job holds the model credential and only
@@ -14,6 +15,13 @@ run-name: "Issue #${{ github.event.issue.number || inputs.issue }}"
 #   publish    a GitHub App token that can push a branch and open a pull request. No model. It never
 #              builds or runs the patch, and checks it against the protected paths again before pushing.
 #   report     permission to comment and label. Says why there is no pull request.
+#   next       permission to start this workflow, and nothing else. It is handed one issue number.
+#
+# One agent at a time, and no approval is ever lost. An approved issue carries `agent:queued` until the
+# run that works on it ends. Only the run for the issue at the front of that queue goes on to the agent;
+# a run for any other approved issue ends here and leaves the issue queued. When a run that did the
+# agent's work ends, it starts the workflow for the issue now at the front. (GitHub's own "one at a
+# time" setting holds one waiting job and cancels it when another arrives, which lost approvals.)
 #
 # The agent cannot push, merge, or touch main. A person reviews and merges its pull request.
 on:
@@ -68,8 +76,17 @@ jobs:
             exit 1
           fi
           echo "issue=$ISSUE" >> "$GITHUB_OUTPUT"
+          labels=",$(gh api "repos/$REPO/issues/$ISSUE" --jq '[.labels[].name] | join(",")'),"
           if [ "$SENDER" = "$OWNER" ]; then
             echo "owner=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$SENDER" = "github-actions[bot]" ] && [[ "$labels" == *",agent:queued,"* ]]; then
+            # Started by this workflow's own `next` job for an issue the owner already approved: it is
+            # in the queue, and the step below finds the owner's frozen approval or stops.
+            echo "owner=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            echo "owner=false" >> "$GITHUB_OUTPUT"
+            echo "::error::only the owner, or the queue for an issue the owner approved, can start a run by hand"
+            exit 1
           else
             echo "owner=false" >> "$GITHUB_OUTPUT"
             gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:go" > /dev/null 2>&1 || true
@@ -86,6 +103,8 @@ jobs:
             # A manual re-run works on the approval that already exists; it does not take a new one.
             python3 -I scripts/pipeline/task.py --comments "$RUNNER_TEMP/comments.json" --task-out "$RUNNER_TEMP/task.json"
             sha="$(jq -r '.sha256' "$RUNNER_TEMP/task.json")"
+            # It joins the queue like any approval. If it is in the queue already, its place is kept.
+            gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent:queued"
           else
             # The text comes from the event that carried the label: the issue as it was at that moment,
             # not as it is when this job happens to run. It must also be the text triage read.
@@ -120,10 +139,38 @@ jobs:
           echo "approved=true" >> "$GITHUB_OUTPUT"
           echo "Approved task for issue #$ISSUE, snapshot \`${sha:0:12}\`." >> "$GITHUB_STEP_SUMMARY"
 
+  turn:
+    name: Is it this issue's turn?
+    needs: freeze
+    if: needs.freeze.outputs.approved == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    outputs:
+      go: ${{ steps.turn.outputs.go }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      ISSUE: ${{ needs.freeze.outputs.issue }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Front of the queue, or wait
+        id: turn
+        run: |
+          set -o pipefail
+          python3 -I scripts/pipeline/agent_queue.py turn --repo "$REPO" --issue "$ISSUE" --run-id "$RUN_ID" \
+            --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
   plan:
     name: Plan the change
-    needs: freeze
-    if: needs.freeze.outputs.approved == 'true' && needs.freeze.outputs.plan == 'true'
+    needs: [freeze, turn]
+    if: needs.freeze.outputs.approved == 'true' && needs.turn.outputs.go == 'true' && needs.freeze.outputs.plan == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: agent-implement
@@ -228,9 +275,9 @@ jobs:
 
   attempt1:
     name: Attempt 1
-    needs: [freeze, plan]
+    needs: [freeze, turn, plan]
     # Runs whether or not there was a plan. A plan that could not be made does not stop the change.
-    if: always() && needs.freeze.outputs.approved == 'true' && needs.plan.result != 'cancelled'
+    if: always() && needs.freeze.outputs.approved == 'true' && needs.turn.outputs.go == 'true' && needs.plan.result != 'cancelled'
     permissions:
       contents: read
       issues: read
@@ -462,13 +509,16 @@ jobs:
 
   report:
     name: Record the outcome on the issue
-    needs: [freeze, attempt1, attempt2, publish]
-    if: always() && needs.freeze.outputs.approved == 'true'
+    needs: [freeze, turn, attempt1, attempt2, publish]
+    # Only for a run that had its turn. A run that stepped aside leaves the issue queued and says nothing.
+    if: always() && needs.freeze.outputs.approved == 'true' && needs.turn.outputs.go == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
       issues: write
+    outputs:
+      next: ${{ steps.next.outputs.next }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -553,3 +603,37 @@ jobs:
           python3 -I "$GITHUB_WORKSPACE/scripts/pipeline/upsert_comment.py" --repo "$REPO" --issue "$ISSUE" \
             --body-file comment.md --marker "<!-- kountr:agent-run -->"
           gh issue edit "$ISSUE" --repo "$REPO" --add-label "needs-human"
+
+      - name: Who is next in the queue
+        id: next
+        # Also when the step above failed: one issue's trouble must not hold up the others.
+        if: always()
+        run: |
+          # Again here, in case the step above stopped before it took this issue out of the queue.
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:queued" > /dev/null 2>&1 || true
+          python3 -I "$GITHUB_WORKSPACE/scripts/pipeline/agent_queue.py" next --repo "$REPO" --skip "$ISSUE" \
+            --github-output "$GITHUB_OUTPUT"
+
+  next:
+    name: Start the next approved issue
+    needs: [turn, report]
+    # After a run that had its turn, however it ended. It holds one permission and is handed one number.
+    if: always() && vars.AGENT_ENABLED == 'true' && needs.turn.outputs.go == 'true' && needs.report.outputs.next != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      NEXT: ${{ needs.report.outputs.next }}
+    steps:
+      - name: Start the run for the issue at the front of the queue
+        run: |
+          if ! [[ "$NEXT" =~ ^[1-9][0-9]{0,8}$ ]]; then
+            echo "::error::not an issue number"
+            exit 1
+          fi
+          # That run checks for itself that the issue is approved, unchanged and at the front.
+          gh workflow run gate-a.yml --repo "$REPO" --ref main -f issue="$NEXT"
+          echo "Started the run for issue #$NEXT." >> "$GITHUB_STEP_SUMMARY"
