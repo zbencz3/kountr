@@ -11,6 +11,7 @@
   {"name": "agent:queued", "color": "0A84FF", "description": "Approved and frozen; waiting for the agent"},
   {"name": "agent:pr-open", "color": "0A84FF", "description": "The agent opened a pull request for this issue"},
   {"name": "agent:rejected", "color": "8E8E93", "description": "The owner decided the agent will not take this"},
+  {"name": "weekly-report", "color": "8E8E93", "description": "The pipeline's weekly report, written by fixed rules"},
   {"name": "area:ui", "color": "5E5CE6", "description": "Screens and visual design"},
   {"name": "area:widget", "color": "5E5CE6", "description": "Widgets and Live Activities"},
   {"name": "area:data", "color": "5E5CE6", "description": "Models, import and export"},
