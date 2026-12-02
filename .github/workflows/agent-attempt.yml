@@ -247,13 +247,15 @@ jobs:
           rm xcodegen.zip
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: Boot the simulator
+      - name: Start the simulator
+        # Booting takes about two minutes and the build does not need it: the boot is started here, and
+        # the check script waits for it only after the build.
         if: steps.protected.outputs.state == 'clean'
-        timeout-minutes: 8
+        timeout-minutes: 5
         run: |
           udid="$(python3 -I pipeline/scripts/find_simulator.py "$SIMULATOR_NAME" "$SIMULATOR_RUNTIME")"
-          xcrun simctl bootstatus "$udid" -b
           echo "KOUNTR_DESTINATION=platform=iOS Simulator,id=$udid" >> "$GITHUB_ENV"
+          nohup xcrun simctl boot "$udid" > /dev/null 2>&1 &
 
       - name: Build and test the agent's changes
         id: checks

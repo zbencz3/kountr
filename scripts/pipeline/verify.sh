@@ -48,9 +48,18 @@ fi
 if [ "$failed" -eq 0 ]; then
   # On a runner with no signing identity the two StoreKit purchase tests cannot pass; CI sets this.
   if [ -n "${KOUNTR_SKIP_STOREKIT_PURCHASES:-}" ]; then export TEST_RUNNER_KOUNTR_SKIP_STOREKIT_PURCHASES=1; fi
-  xcodebuild test -project Kount.xcodeproj -scheme Kount -destination "$DESTINATION" \
-    -only-testing:KountTests > "$LOG" 2>&1
+  # Build first, then test. The build does not need the simulator, so a caller that started booting
+  # one beforehand (as the pipeline does) loses no time waiting for it.
+  xcodebuild build-for-testing -project Kount.xcodeproj -scheme Kount -destination "$DESTINATION" > "$LOG" 2>&1
   status=$?
+  if [ "$status" -eq 0 ]; then
+    if [[ "$DESTINATION" =~ id=([0-9A-Fa-f-]{36}) ]]; then
+      xcrun simctl bootstatus "${BASH_REMATCH[1]}" -b > /dev/null 2>&1 || true
+    fi
+    xcodebuild test-without-building -project Kount.xcodeproj -scheme Kount -destination "$DESTINATION" \
+      -only-testing:KountTests >> "$LOG" 2>&1
+    status=$?
+  fi
   summary="$(grep -E "Test run with" "$LOG" | tail -n 1 | sed -E 's/^[^T]*//')"
   if [ "$status" -eq 0 ]; then
     record "Build and unit tests" true "$summary"
