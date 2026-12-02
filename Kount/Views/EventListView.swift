@@ -50,6 +50,8 @@ struct EventListView: View {
                         Image(systemName: "gearshape")
                             .foregroundStyle(KountColors.textSecondary)
                     }
+                    .accessibilityLabel("Settings")
+                    .accessibilityIdentifier("settingsButton")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -59,6 +61,8 @@ struct EventListView: View {
                             .font(.system(size: 22))
                             .foregroundStyle(KountColors.accentGreen)
                     }
+                    .accessibilityLabel("Add event")
+                    .accessibilityIdentifier("addEventButton")
                 }
             }
         }
