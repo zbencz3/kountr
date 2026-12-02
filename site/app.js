@@ -1,11 +1,12 @@
-// Draws the pipeline canvas and fills in live state from the public GitHub API.
+// Draws the pipeline canvas and fills in live state from status.json, which a workflow publishes with the page.
 // Everything from the network is written with textContent, never as HTML.
 
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, RELEASE_WORKFLOW, deriveCanvas, isRunOf, latestRun, stateOf } from "./state.js";
+import { AGENT_WORKFLOW, deriveCanvas, isRunOf, stateOf } from "./state.js";
 
-const API = "https://api.github.com/repos/zbencz3/kountr";
-const REFRESH_MS = 5 * 60 * 1000; // at most four requests per refresh; the API allows 60 an hour without a login
+const STATUS_FILE = "status.json";
+const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
+const STALE_MS = 3 * 60 * 60 * 1000; // it is rewritten at least hourly, so three hours means something broke
 const SVG = "http://www.w3.org/2000/svg";
 
 const byId = Object.fromEntries(NODES.map((node) => [node.id, node]));
@@ -199,40 +200,35 @@ function drawRuns(runs) {
 
 // ---------------------------------------------------------------------------------- live data
 
-async function get(path) {
-  const response = await fetch(`${API}${path}`, { headers: { Accept: "application/vnd.github+json" } });
-  if (!response.ok) {
-    // Keep GitHub's own words: the status alone does not say whether this is a rate limit or an outage.
-    let message = "";
-    try { message = (await response.json()).message ?? ""; } catch { /* no JSON body */ }
-    throw new Error(`GET ${path} → HTTP ${response.status} ${response.statusText} ${message}`.trim());
-  }
+const clock = (time) => new Date(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** The status file a workflow publishes next to this page (see .github/workflows/pages.yml). */
+async function readStatus() {
+  const response = await fetch(STATUS_FILE, { cache: "no-store" });
+  if (!response.ok) throw new Error(`GET ${STATUS_FILE} → HTTP ${response.status} ${response.statusText}`.trim());
   return response.json();
 }
 
 async function refresh() {
   const stamp = document.getElementById("stamp");
   const problem = document.getElementById("problem");
-  stamp.textContent = "checking GitHub…";
-  try {
-    const [{ workflow_runs: runs }, issues] = await Promise.all([
-      get("/actions/runs?per_page=40"),
-      get("/issues?state=open&per_page=100"),
-    ]);
-    const jobsOf = async (run) => (run ? (await get(`/actions/runs/${run.id}/jobs?per_page=30`)).jobs : []);
-    const [releaseJobs, agentJobs] = await Promise.all([
-      jobsOf(latestRun(runs, RELEASE_WORKFLOW)),
-      jobsOf(latestRun(runs, AGENT_WORKFLOW)),
-    ]);
-    ({ live, focus } = deriveCanvas({ runs, releaseJobs, agentJobs, issues }));
-    if (focus) selected = focus.node;
-    drawRuns(runs);
-    problem.hidden = true;
-    stamp.textContent = `live from GitHub · ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-  } catch (error) {
-    document.getElementById("problem-detail").textContent = String(error.message ?? error);
+  const explain = (text, detail) => {
+    document.getElementById("problem-text").textContent = text;
+    document.getElementById("problem-detail").textContent = detail;
     problem.hidden = false;
-    stamp.textContent = "live status unavailable";
+  };
+  try {
+    const status = await readStatus();
+    ({ live, focus } = deriveCanvas(status));
+    if (focus) selected = focus.node;
+    drawRuns(status.runs);
+    stamp.textContent = `status from GitHub · ${clock(status.at)}`;
+    const age = Date.now() - new Date(status.at).getTime();
+    if (age > STALE_MS) explain("This status is old: the workflow that refreshes it has not run for a while.", `status.json was written at ${status.at}`);
+    else problem.hidden = true;
+  } catch (error) {
+    explain("The status could not be loaded, so the canvas shows only which steps exist.", String(error.message ?? error));
+    stamp.textContent = "status unavailable";
   }
   drawNow();
   drawCanvas();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <meta name="description" content="The Kountr agentic release pipeline, live: from a GitHub issue to a reviewed pull request and a TestFlight build.">
   <title>Kountr pipeline</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,7 +22,7 @@
       <a href="https://github.com/zbencz3/kountr">repository</a>
     </p>
     <div id="problem" class="problem" hidden>
-      <p>Live status could not be loaded, so the canvas shows only which steps exist. GitHub allows a limited number of anonymous requests per hour; try again later.</p>
+      <p id="problem-text">The status could not be loaded, so the canvas shows only which steps exist.</p>
       <p id="problem-detail" class="problem-detail"></p>
     </div>
   </header>
@@ -54,7 +54,7 @@
   </main>
 
   <footer>
-    <p>Select a step to see what it does and what it is allowed to hold. Status comes from the public GitHub API in your browser; nothing is stored.</p>
+    <p>Select a step to see what it does and what it is allowed to hold. Status comes from a file that a workflow in the repository refreshes whenever the pipeline moves; this page makes no other requests and stores nothing.</p>
   </footer>
   <noscript><p class="noscript">This page draws the pipeline with JavaScript. The same diagram is in the repository's README.</p></noscript>
   <script type="module" src="app.js"></script>

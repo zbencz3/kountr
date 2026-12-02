@@ -1,28 +1,80 @@
 name: Pipeline site
 
-# Publishes site/ (the live pipeline canvas) to GitHub Pages. The site is static files only:
-# there is no build step, and it reads its live data from the public GitHub API in the browser.
+# Publishes site/ (the live pipeline canvas) to GitHub Pages, together with a status file the page reads.
+#
+# The page does not call the GitHub API from the visitor's browser: GitHub allows 60 anonymous requests
+# an hour per address, and a visitor behind a busy shared address would see nothing. Instead this
+# workflow asks once, with its own token, whenever the pipeline moves, and publishes the answer.
+#
+# Who holds what:
+#   status   read-only token. Reads runs, jobs and open issues; writes status.json. Issue titles are
+#            strangers' text: they are cleaned, stored as data, and the page inserts them as text.
+#   deploy   permission to publish the site. It treats the status file as an opaque file.
+#   again    permission to start this workflow once more. It sees one true/false value, no text.
 on:
   push:
     branches: [main]
     paths:
       - "site/**"
+      - "scripts/pipeline/site_status.py"
+      - "scripts/pipeline/sanitize.py"
       - ".github/workflows/pages.yml"
+  # A pipeline workflow started, began running or finished.
+  workflow_run:
+    workflows: ["CI", "Triage", "Gate A and agent run", "Review agent", "Release"]
+    types: [requested, in_progress, completed]
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened]
+  # A backstop for what sends no event, such as an approval at Gate B.
+  schedule:
+    - cron: "17 * * * *"
   workflow_dispatch:
+    inputs:
+      round:
+        description: "How many times this workflow has restarted itself in a row (leave at 0)"
+        default: "0"
 
 permissions:
   contents: read
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
-  deploy:
-    name: Publish the site
+  status:
+    name: Read the pipeline's status
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    outputs:
+      in_flight: ${{ steps.read.outputs.in_flight }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write status.json
+        id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I scripts/pipeline/site_status.py --repo "$REPO" --out "$RUNNER_TEMP/status.json" --github-output "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-status
+          path: ${{ runner.temp }}/status.json
+          retention-days: 1
+
+  deploy:
+    name: Publish the site
+    needs: status
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # One publish at a time, in the order they arrive; a waiting one is replaced by a newer one.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
@@ -36,13 +88,49 @@ jobs:
           persist-credentials: false
       - name: The canvas logic passes its tests
         run: node --test site/tests/state.test.mjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-status
+          path: ${{ runner.temp }}/status
       - name: Leave the tests out of the published site
         run: |
           mkdir "$RUNNER_TEMP/site"
-          cp site/index.html site/style.css site/app.js site/state.js site/pipeline.js "$RUNNER_TEMP/site/"
+          cp site/index.html site/style.css site/app.js site/state.js site/pipeline.js "$RUNNER_TEMP/status/status.json" "$RUNNER_TEMP/site/"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: ${{ runner.temp }}/site
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         id: deploy
+
+  # GitHub sends an event when a run starts and when it ends, not when it moves from one job to the
+  # next. So while a pipeline run is moving, this workflow starts itself again a minute later.
+  again:
+    name: Look again in a minute while a run is moving
+    needs: [status, deploy]
+    if: needs.status.outputs.in_flight == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      ROUND: ${{ inputs.round || '0' }}
+    steps:
+      - name: Start this workflow again, unless a newer run of it will
+        run: |
+          if ! [[ "$ROUND" =~ ^[0-9]+$ ]] || [ "$ROUND" -ge 45 ]; then
+            echo "Stopping after $ROUND rounds in a row; the next event or the hourly run picks it up." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          sleep 60
+          # Every event during a run starts this workflow. Only the newest one carries on, so there is one chain.
+          newer="$(gh api "repos/$REPO/actions/workflows/pages.yml/runs?per_page=20" \
+            --jq "[.workflow_runs[] | select(.id > $RUN_ID and (.status != \"completed\"))] | length")"
+          if [ "$newer" != "0" ]; then
+            echo "A newer run of this workflow is already under way; leaving it to that one." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh workflow run pages.yml --repo "$REPO" --ref main -f round="$((ROUND + 1))"

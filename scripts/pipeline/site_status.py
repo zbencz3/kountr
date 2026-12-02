@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Write the status file the live pipeline page reads.
+
+    python3 scripts/pipeline/site_status.py --repo o/r --out status.json [--github-output "$GITHUB_OUTPUT"]
+
+The page used to ask the GitHub API from the visitor's browser. GitHub allows 60 anonymous requests an
+hour per address, so a visitor behind a busy shared address saw no live status at all. Now a workflow
+asks once, with its own token, and publishes the answer next to the page.
+
+The file holds only what the page draws: run and job names and states, issue numbers, titles and labels.
+Issue titles are written by strangers; they are cleaned here and the page inserts them as text, never
+as HTML.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sanitize  # noqa: E402
+
+AGENT_FILE = ".github/workflows/gate-a.yml"
+RELEASE_NAME = "Release"
+OWN_FILE = ".github/workflows/pages.yml"  # this workflow's own runs say nothing about the pipeline
+ACTIVE = ("queued", "in_progress", "requested", "pending")
+RUN_FIELDS = ("id", "name", "display_title", "path", "status", "conclusion", "run_started_at", "created_at", "html_url", "head_branch", "event")
+
+
+def trim_run(run: dict) -> dict:
+    return {field: run.get(field) for field in RUN_FIELDS}
+
+
+def trim_job(job: dict) -> dict:
+    # The page only asks whether a job ran any step at all, so the steps are kept as a count.
+    return {"name": job.get("name"), "status": job.get("status"), "conclusion": job.get("conclusion"),
+            "steps": [{} for _ in job.get("steps") or []]}
+
+
+def trim_issue(issue: dict) -> dict:
+    trimmed = {
+        "number": issue.get("number"),
+        "title": sanitize.clean_title(issue.get("title")),
+        "html_url": issue.get("html_url"),
+        "labels": [{"name": label.get("name")} for label in issue.get("labels") or []],
+    }
+    if issue.get("pull_request"):
+        trimmed["pull_request"] = {}
+    return trimmed
+
+
+def started(run: dict) -> str:
+    return run.get("run_started_at") or run.get("created_at") or ""
+
+
+def newest(runs: list[dict], belongs) -> dict | None:
+    """The newest run that did something; a run whose jobs were all skipped is passed over, as on the page."""
+    candidates = sorted((run for run in runs if belongs(run) and run.get("conclusion") != "skipped"), key=started, reverse=True)
+    return candidates[0] if candidates else None
+
+
+def in_flight(runs: list[dict]) -> bool:
+    """Whether any pipeline run is moving. A run waiting for a person at a gate is not: it can wait for days."""
+    return any(run.get("status") in ACTIVE and run.get("path") != OWN_FILE for run in runs)
+
+
+def build(fetch, now: datetime) -> dict:
+    """`fetch(path)` returns the parsed JSON of one GitHub API call."""
+    runs = [run for run in fetch("actions/runs?per_page=40")["workflow_runs"] if run.get("path") != OWN_FILE]
+    issues = fetch("issues?state=open&per_page=100")
+
+    def jobs_of(run: dict | None) -> list[dict]:
+        return [trim_job(job) for job in fetch(f"actions/runs/{run['id']}/jobs?per_page=30")["jobs"]] if run else []
+
+    return {
+        "at": now.astimezone(timezone.utc).isoformat(timespec="seconds"),
+        "runs": [trim_run(run) for run in runs],
+        "releaseJobs": jobs_of(newest(runs, lambda run: run.get("name") == RELEASE_NAME)),
+        "agentJobs": jobs_of(newest(runs, lambda run: run.get("path") == AGENT_FILE)),
+        "issues": [trim_issue(issue) for issue in issues],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--repo", required=True)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--github-output", type=Path)
+    args = parser.parse_args()
+
+    def fetch(path: str):
+        result = subprocess.run(["gh", "api", f"repos/{args.repo}/{path}"], capture_output=True, text=True, check=False)
+        if result.returncode != 0:
+            raise SystemExit(f"::error::gh api {path} failed: {result.stderr.strip()}")
+        return json.loads(result.stdout)
+
+    status = build(fetch, datetime.now(timezone.utc))
+    args.out.write_text(json.dumps(status, separators=(",", ":")) + "\n")
+    moving = in_flight(status["runs"])
+    if args.github_output:
+        with args.github_output.open("a") as handle:
+            handle.write(f"in_flight={'true' if moving else 'false'}\n")
+    print(f"{len(status['runs'])} runs, {len(status['issues'])} open issues and pull requests, in flight: {moving}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

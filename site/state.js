@@ -1,4 +1,4 @@
-// Turns what the GitHub API returns into a state for each node on the canvas.
+// Turns GitHub's runs, jobs and issues (as published in status.json) into a state for each node on the canvas.
 // Pure functions only: no network, no DOM. Tested in site/tests/state.test.mjs.
 
 export const RELEASE_WORKFLOW = "Release";
