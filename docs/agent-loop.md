@@ -124,8 +124,11 @@ How a run goes:
 7. **If there is no pull request**, the issue gets a comment saying why, and the label `needs-human`.
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens
-(event list, Settings, What's New) on the change and on `main`, with a fixed clock and status bar so an
-unchanged screen comes out byte-identical. The publish job accepts only plain PNG files of a sane size,
+(event list, Settings, What's New) on the change and on `main`, with a fixed clock and status bar. Two
+captures of an unchanged screen still differ by a few edge pixels (6 of 3 million, measured on the first
+real run), so that job also counts the differing pixels, and a screen is called "changed" only when at
+least one pixel in 50,000 differs. The publish job never decodes a picture: it reads those counts,
+checks they are numbers, accepts only plain PNG files of a sane size,
 stores them on a branch that holds nothing but pictures (`agent-screenshots`), and the pull request shows
 them side by side with each screen marked "changed" or "same". Like the checks, they are the agent's own
 report. Taking or storing pictures can fail without failing the run.

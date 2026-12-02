@@ -298,6 +298,9 @@ jobs:
           mkdir -p checks/screens/after checks/screens/before
           pipeline/scripts/pipeline/screenshots.sh "$PWD/checks/screens/after" --repo "$PWD/work" || true
           pipeline/scripts/pipeline/screenshots.sh "$PWD/checks/screens/before" --repo "$PWD/pipeline" || true
+          # Count differing pixels here, where there is no secret; the publish job never decodes a picture.
+          python3 -I pipeline/scripts/pipeline/screen_diff.py --before checks/screens/before --after checks/screens/after \
+            --out checks/screens/diff.json || true
 
       - name: Result
         id: result
