@@ -1,6 +1,12 @@
 [
   {
     "date": "2026-12-02",
+    "title": "Correct app name on the small widget",
+    "detail": "With no events yet, the small Single Counter widget now says \"Add events in Kountr\" instead of \"Kount\".",
+    "issue": 35
+  },
+  {
+    "date": "2026-12-02",
     "title": "Clearer empty main screen",
     "detail": "With no events yet, the main screen now says \"Tap + to count your first thing\" so it's clear what to do next.",
     "issue": 17

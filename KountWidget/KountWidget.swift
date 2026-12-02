@@ -107,7 +107,7 @@ struct KountMediumWidgetView: View {
                     Image(systemName: "plus.circle.dashed")
                         .font(.system(size: 24))
                         .foregroundStyle(.secondary)
-                    Text("Add events in Kount")
+                    Text("Add events in Kountr")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
