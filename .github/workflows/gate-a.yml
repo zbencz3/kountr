@@ -1,4 +1,6 @@
 name: Gate A and agent run
+# Only the number: the live page reads it to tell which issue a run belongs to. Never the title, which a stranger wrote.
+run-name: "Issue #${{ github.event.issue.number || inputs.issue }}"
 
 # The owner's approval starts work on an issue: adding the label `agent:go` freezes the task, and the
 # coding agent then works on exactly that frozen task.

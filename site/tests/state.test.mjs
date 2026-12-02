@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, RELEASE_JOBS, agentStates, combine, countLabelled, deriveLive, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
+import { AGENT_JOBS, AGENT_WORKFLOW, FLOW, FREEZE_JOB, RELEASE_JOBS, agentStates, combine, countLabelled, deriveCanvas, deriveLive, findFocus, followIssue, latestRun, openCounts, releaseStates, stateOf } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -236,6 +236,7 @@ test("the agent and triage names match their workflows", () => {
     assert.ok((gate + attempt).includes(`name: ${name}\n`), `no agent job is named "${name}"`);
   }
   assert.ok(gate.includes("name: Attempt 1\n") && gate.includes("name: Attempt 2\n"));
+  assert.ok(gate.includes(`name: ${FREEZE_JOB}\n`));
   const triage = readFileSync(new URL("../../.github/workflows/triage.yml", import.meta.url), "utf8");
   assert.ok(triage.startsWith("name: Triage\n"));
 });
@@ -249,4 +250,107 @@ test("a step the release skipped keeps its build state instead of saying skipped
   });
   assert.equal(live.release.state, "passed");
   assert.equal(live.external, undefined);
+});
+
+test("an approval that was recorded shows on Gate A, and a waiting issue outranks it", () => {
+  const runs = [run(AGENT_WORKFLOW, "in_progress", null, "2026-12-02T08:50:00Z")];
+  const jobs = [job("Freeze the approved issue", "completed", "success"), job("Plan the change", "completed", "skipped"),
+                job("Attempt 1 / Agent edits the code", "completed", "success"), job("Attempt 1 / Check the agent's changes", "queued")];
+  const live = deriveLive({ runs, releaseJobs: [], agentJobs: jobs, issues: [issue("ready-for-gate", "agent:go")] });
+  assert.equal(live.gateA.short, "approved");
+  assert.equal(live.gateA.state, "passed");
+  assert.equal(live.plan.short, "skipped: small issue");
+  assert.equal(live.implement.state, "passed");
+  assert.equal(live.verify.state, "running");
+
+  const waiting = deriveLive({ runs, releaseJobs: [], agentJobs: jobs, issues: [issue("ready-for-gate")] });
+  assert.equal(waiting.gateA.state, "waiting");
+  assert.equal(waiting.gateA.short, "1 waiting");
+});
+
+test("a run in which the owner check stopped a stranger's label does not look like an approval", () => {
+  const live = deriveLive({ runs: [run(AGENT_WORKFLOW, "completed", "success", "2026-12-02T08:50:00Z")], releaseJobs: [],
+    agentJobs: [job("Freeze the approved issue", "completed", "skipped")], issues: [] });
+  assert.equal(live.gateA, undefined);
+});
+
+// ------------------------------------------------------------------ following one issue
+
+const numbered = (number, title, ...labels) => ({ number, title, html_url: `https://example.test/issues/${number}`, labels: labels.map((name) => ({ name })) });
+const agentRun = (status, conclusion = null, title = "Issue #17") => run(AGENT_WORKFLOW, status, conclusion, "2026-12-02T08:50:00Z", { display_title: title });
+const checking = [job("Freeze the approved issue", "completed", "success"), job("Plan the change", "completed", "skipped"),
+  job("Attempt 1 / Agent edits the code", "completed", "success"), job("Attempt 1 / Check the agent's changes", "queued")];
+
+test("an agent run in flight puts the issue at the first step that has not finished", () => {
+  const focus = findFocus({ runs: [agentRun("in_progress")], agentJobs: checking, issues: [numbered(17, "Friendlier empty state", "agent:queued")] });
+  assert.deepEqual(focus, { issue: 17, title: "Friendlier empty state", node: "verify", state: "running", detail: "waiting for a runner",
+    url: `https://example.test/${AGENT_WORKFLOW}/2026-12-02T08:50:00Z` });
+  const started = [...checking.slice(0, 3), job("Attempt 1 / Check the agent's changes", "in_progress")];
+  assert.equal(findFocus({ runs: [agentRun("in_progress")], agentJobs: started, issues: [] }).detail, "running now");
+});
+
+test("a second attempt puts the issue back at the edit step", () => {
+  const retry = [...checking.slice(0, 3), job("Attempt 1 / Check the agent's changes", "completed", "failure"), job("Attempt 2 / Agent edits the code", "in_progress")];
+  assert.equal(findFocus({ runs: [agentRun("in_progress")], agentJobs: retry, issues: [] }).node, "implement");
+});
+
+test("a run with no issue number in its title falls back to the approved issue", () => {
+  const focus = findFocus({ runs: [agentRun("in_progress", null, "Gate A and agent run")], agentJobs: checking, issues: [numbered(17, "Friendlier empty state", "agent:queued")] });
+  assert.equal(focus.issue, 17);
+  const approved = findFocus({ runs: [agentRun("in_progress", null, "Gate A and agent run")], agentJobs: checking, issues: [numbered(17, "Friendlier empty state", "agent:go")] });
+  assert.equal(approved.issue, 17);
+});
+
+test("with a pull request open the issue is at CI, then at the owner's merge", () => {
+  const issues = [numbered(17, "Friendlier empty state", "agent:pr-open")];
+  const ci = (status, conclusion) => run("CI", status, conclusion, "2026-12-02T09:10:00Z", { head_branch: "agent/issue-17" });
+  const done = agentRun("completed", "success");
+  assert.equal(findFocus({ runs: [done, ci("in_progress", null)], agentJobs: [], issues }).node, "ci");
+  const failed = findFocus({ runs: [done, ci("completed", "failure")], agentJobs: [], issues });
+  assert.deepEqual([failed.node, failed.state], ["ci", "failed"]);
+  const merge = findFocus({ runs: [done, ci("completed", "success")], agentJobs: [], issues });
+  assert.deepEqual([merge.node, merge.state, merge.issue], ["merge", "waiting", 17]);
+  // CI on somebody else's branch says nothing about this issue.
+  const other = run("CI", "in_progress", null, "2026-12-02T09:20:00Z", { head_branch: "docs/operating" });
+  assert.equal(findFocus({ runs: [done, other], agentJobs: [], issues }).node, "merge");
+});
+
+test("an issue triage cleared waits at Gate A; nothing in flight means no focus", () => {
+  const focus = findFocus({ runs: [], agentJobs: [], issues: [numbered(21, "Later", "ready-for-gate"), numbered(19, "Sooner", "ready-for-gate")] });
+  assert.deepEqual([focus.issue, focus.node, focus.state], [19, "gateA", "waiting"]);
+  assert.equal(findFocus({ runs: [agentRun("completed", "failure")], agentJobs: [], issues: [numbered(17, "x", "needs-human")] }), null);
+  assert.equal(findFocus({ runs: [], agentJobs: [], issues: [{ ...numbered(22, "a pull request", "ready-for-gate"), pull_request: {} }] }), null);
+});
+
+test("the canvas follows the issue: done behind it, one current step, up next ahead", () => {
+  const older = run("CI", "completed", "success", "2026-12-01T20:00:00Z", { head_branch: "docs/operating" });
+  const { live, focus } = deriveCanvas({ runs: [agentRun("in_progress"), older, run("Triage", "completed", "success", "2026-12-02T08:00:00Z")],
+    releaseJobs: [], agentJobs: checking, issues: [numbered(17, "Friendlier empty state", "agent:queued", "ready-for-gate", "agent:go")] });
+  assert.equal(focus.node, "verify");
+  assert.deepEqual([live.triage.state, live.gateA.short, live.plan.short, live.implement.state], ["passed", "approved", "skipped: small issue", "passed"]);
+  assert.deepEqual([live.verify.current, live.verify.state, live.verify.short], [true, "running", "waiting for a runner"]);
+  // The pull request and CI have not happened for this issue, whatever an older pull request's CI said.
+  assert.deepEqual([live.pr.short, live.ci.short, live.ci.state, live.release.short], ["up next", "up next", "idle", "up next"]);
+  assert.equal(Object.values(live).filter((node) => node.current).length, 1);
+  assert.equal(live.intake.short, "1 open");
+});
+
+test("something else waiting for the owner stays visible while an issue is followed", () => {
+  const issues = [numbered(17, "In flight", "agent:queued"), numbered(18, "Waiting", "ready-for-gate"), { ...numbered(16, "A pull request"), pull_request: {} }];
+  const { live } = deriveCanvas({ runs: [agentRun("in_progress")], releaseJobs: [], agentJobs: checking, issues });
+  assert.deepEqual([live.gateA.state, live.gateA.short], ["waiting", "1 waiting"]);
+  assert.equal(live.merge.state, "waiting");
+});
+
+test("with nothing in flight the canvas is each node's own last state", () => {
+  const data = { runs: [run("CI", "completed", "success", "2026-12-01T20:00:00Z")], releaseJobs: [], agentJobs: [], issues: [] };
+  assert.deepEqual(deriveCanvas(data), { live: deriveLive(data), focus: null });
+  assert.equal(followIssue({ ci: 1 }, null).ci, 1);
+});
+
+test("the flow names every node once and the agent run names itself after the issue number only", async () => {
+  const { NODES } = await import("../pipeline.js");
+  assert.deepEqual([...FLOW].sort(), NODES.map((node) => node.id).sort());
+  const gate = readFileSync(new URL("../../.github/workflows/gate-a.yml", import.meta.url), "utf8");
+  assert.ok(gate.includes('\nrun-name: "Issue #${{ github.event.issue.number || inputs.issue }}"\n'));
 });

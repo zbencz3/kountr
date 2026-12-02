@@ -87,6 +87,25 @@ button:hover { border-color: var(--green); color: var(--green); }
     linear-gradient(180deg, rgba(11, 16, 12, 0.9), rgba(5, 7, 5, 0.9));
   overflow: hidden;
 }
+.now {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px;
+  margin: 0; padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(5, 7, 5, 0.7);
+  font-size: 14px;
+}
+.now-tag {
+  padding: 2px 8px; border-radius: 4px;
+  background: var(--green-deep); color: var(--green);
+  font: 600 11px var(--mono); letter-spacing: 0.14em; text-transform: uppercase;
+}
+.now-tag.state-waiting { background: var(--yellow-deep); color: var(--yellow); }
+.now-tag.state-failed { background: rgba(255, 90, 79, 0.15); color: var(--red); }
+.now-tag.idle { background: var(--line); color: var(--dim); }
+.now-issue { font-weight: 600; }
+.now-text { color: var(--text); overflow-wrap: anywhere; }
+.now-step { color: var(--green); font: 700 15px var(--display); }
+.now-detail { color: var(--dim); }
 .scroller { overflow-x: auto; }
 #canvas { display: block; width: 100%; min-width: 1080px; height: auto; }
 
@@ -124,6 +143,17 @@ button:hover { border-color: var(--green); color: var(--green); }
 .node.state-failed .shape { stroke: var(--red); }
 .node.state-running .shape { filter: drop-shadow(0 0 9px rgba(61, 255, 122, 0.55)); }
 .node.state-waiting.kind-gate .shape { filter: drop-shadow(0 0 10px rgba(255, 214, 10, 0.5)); }
+
+/* Following one issue: where it is, what is behind it, what is ahead. */
+.node.current .shape { stroke: var(--green); stroke-width: 2.4; stroke-dasharray: none; fill: #0c2012; filter: drop-shadow(0 0 14px rgba(61, 255, 122, 0.75)); }
+.node.current.state-waiting .shape { stroke: var(--yellow); fill: #221c00; filter: drop-shadow(0 0 14px rgba(255, 214, 10, 0.7)); }
+.node.current.state-failed .shape { stroke: var(--red); fill: #200c0a; filter: drop-shadow(0 0 14px rgba(255, 90, 79, 0.7)); }
+.node.current .status { font-weight: 600; }
+.node.behind.state-passed .shape { stroke-dasharray: none; }
+.edge.edge-done { stroke-dasharray: none; animation: none; }
+.node.ahead { opacity: 0.55; }
+.node.ahead .dot { fill: #39443b; }
+.node.ahead .status { fill: var(--dim); }
 
 .node:hover .shape, .node:focus-visible .shape { fill: #101a12; }
 .node.selected .shape { stroke-width: 2.6; }

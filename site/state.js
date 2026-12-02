@@ -8,6 +8,7 @@ export const AGENT_WORKFLOW = "Gate A and agent run";
 
 // Job names in gate-a.yml and agent-attempt.yml, and the canvas node each one lights up. The jobs of
 // an attempt are reported as "Attempt 1 / <name>", so names are matched by their ending.
+export const FREEZE_JOB = "Freeze the approved issue";
 export const AGENT_JOBS = {
   "Plan the change": "plan",
   "Agent edits the code": "implement",
@@ -106,6 +107,96 @@ export function countLabelled(issues, wanted, without = []) {
   }).length;
 }
 
+// The order an issue travels through the pipeline. Used to say what is behind it and what is ahead.
+export const FLOW = ["intake", "triage", "gateA", "plan", "implement", "verify", "pr", "ci", "merge", "release", "gateB", "external", "signals"];
+const AGENT_STEPS = [[FREEZE_JOB, "gateA"], ["Plan the change", "plan"], ["Agent edits the code", "implement"],
+  ["Check the agent's changes", "verify"], ["Check the patch and open the pull request", "pr"]];
+
+const labelsOf = (item) => (item.labels ?? []).map((label) => (typeof label === "string" ? label : label.name));
+const issueNumber = (run) => Number((String(run?.display_title ?? "").match(/#(\d+)/) ?? [])[1]) || null;
+const matches = (job, name) => job.name === name || job.name.endsWith(` / ${name}`);
+
+/**
+ * The one issue the pipeline is working on right now, and the step it is at:
+ * { issue, title, node, state, detail, url }, or null when nothing is in flight.
+ *
+ * In order: an agent run that has not finished; else an issue whose pull request is open (its CI, then
+ * the owner's merge); else an issue triage cleared that waits for the owner at Gate A.
+ */
+export function findFocus({ runs, agentJobs, issues }) {
+  const open = (issues ?? []).filter((item) => !item.pull_request);
+  const titleOf = (number) => open.find((item) => item.number === number)?.title ?? "";
+
+  const agent = latestRun(runs, AGENT_WORKFLOW);
+  if (agent && agent.status !== "completed") {
+    // Runs started before the workflow named itself after the issue: fall back to the approved issue.
+    const issue = issueNumber(agent) ?? open.find((item) => ["agent:queued", "agent:go"].some((name) => labelsOf(item).includes(name)))?.number ?? null;
+    for (const [name, node] of AGENT_STEPS) {
+      // The last matching job wins: a second attempt comes after the first in the list.
+      const job = [...(agentJobs ?? [])].reverse().find((candidate) => matches(candidate, name));
+      if (job && job.status !== "completed") {
+        const queued = job.status === "queued" || job.status === "waiting" || job.status === "pending";
+        return { issue, title: titleOf(issue), node, state: "running", detail: queued ? "waiting for a runner" : "running now", url: agent.html_url };
+      }
+    }
+    return { issue, title: titleOf(issue), node: "pr", state: "running", detail: "finishing", url: agent.html_url };
+  }
+
+  const withPullRequest = open.filter((item) => labelsOf(item).includes("agent:pr-open")).sort((a, b) => b.number - a.number)[0];
+  if (withPullRequest) {
+    const issue = withPullRequest.number;
+    const ci = (runs ?? []).filter((run) => run.name === CI_WORKFLOW && run.head_branch === `agent/issue-${issue}`)
+      .sort((a, b) => new Date(b.run_started_at ?? b.created_at) - new Date(a.run_started_at ?? a.created_at))[0];
+    const base = { issue, title: withPullRequest.title ?? "", url: ci?.html_url ?? withPullRequest.html_url };
+    if (ci && ci.status !== "completed") return { ...base, node: "ci", state: "running", detail: "checks running" };
+    if (ci && stateOf(ci) === "failed") return { ...base, node: "ci", state: "failed", detail: "checks failed" };
+    return { ...base, node: "merge", state: "waiting", detail: "waiting for the owner's review" };
+  }
+
+  const atGate = open.filter((item) => {
+    const names = labelsOf(item);
+    return names.includes("ready-for-gate") && !["agent:go", "agent:queued", "agent:pr-open"].some((name) => names.includes(name));
+  }).sort((a, b) => a.number - b.number)[0];
+  if (atGate) {
+    return { issue: atGate.number, title: atGate.title ?? "", node: "gateA", state: "waiting", detail: "waiting for the owner's approval", url: atGate.html_url };
+  }
+  return null;
+}
+
+/**
+ * Re-read the canvas for one issue: steps behind it are done, its own step is current, steps ahead are
+ * up next. Without this, each node shows the last run of its own workflow, which mixes several issues.
+ * A node where something else waits for the owner (another issue at a gate, a pull request to review)
+ * keeps saying so, and the intake counter is left alone.
+ */
+export function followIssue(live, focus) {
+  if (!focus) return live;
+  const at = FLOW.indexOf(focus.node);
+  const followed = { ...live };
+  FLOW.slice(1, FLOW.indexOf("release") + 1).forEach((node) => { // Gate B and beyond belong to a release
+    const index = FLOW.indexOf(node);
+    const was = live[node];
+    if (index === at) {
+      followed[node] = { state: focus.state, short: focus.detail, label: `issue #${focus.issue}: ${focus.detail}`, url: focus.url, current: true };
+    } else if (was?.state === "waiting") {
+      followed[node] = was;
+    } else if (index < at) {
+      const skipped = was?.short?.startsWith("skipped");
+      followed[node] = skipped ? { ...was, behind: true }
+        : { state: "passed", short: was?.state === "passed" ? was.short : "done", label: `done for issue #${focus.issue}`, url: was?.url ?? focus.url, behind: true };
+    } else {
+      followed[node] = { state: "idle", short: "up next", label: `not reached yet for issue #${focus.issue}`, ahead: true };
+    }
+  });
+  return followed;
+}
+
+/** What the page draws: each node's own state, re-read for the issue in flight when there is one. */
+export function deriveCanvas(data) {
+  const focus = findFocus(data);
+  return { live: followIssue(deriveLive(data), focus), focus };
+}
+
 /** Open issues and open pull requests. The issues endpoint returns pull requests too. */
 export function openCounts(issues) {
   const list = issues ?? [];
@@ -168,7 +259,26 @@ export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
     live.triage = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: triage.html_url };
   }
 
-  // Triage found these clear enough; the owner has not decided yet.
+  const agent = latestRun(runs, AGENT_WORKFLOW);
+  if (agent) {
+    // The gate itself is a person's decision; the freeze job only records it.
+    const frozen = stateOf((agentJobs ?? []).find((job) => job.name === FREEZE_JOB));
+    if (frozen === "passed") live.gateA = { state: frozen, label: "last approval recorded", short: "approved", url: agent.html_url };
+    else if (frozen === "failed") live.gateA = { state: frozen, label: RUN_LABEL.failed, short: RUN_SHORT.failed, url: agent.html_url };
+
+    for (const [node, state] of Object.entries(agentStates(agentJobs))) {
+      if (state === "idle") continue;
+      if (node === "plan" && state === "skipped") {
+        // Small issues go straight to the change. Saying so beats looking as if the step never works.
+        live.plan = { state: "idle", label: "skipped for the last issue (small)", short: "skipped: small issue", url: agent.html_url };
+      } else if (state !== "skipped") {
+        live[node] = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: agent.html_url };
+      }
+    }
+  }
+
+  // Triage found these clear enough and the owner has not decided yet. This outranks the last approval:
+  // something waiting for a person is what the canvas should show.
   const atGate = countLabelled(issues, "ready-for-gate", ["agent:go", "agent:queued", "agent:pr-open"]);
   if (atGate > 0) {
     live.gateA = {
@@ -177,15 +287,6 @@ export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
       short: `${atGate} waiting`,
       url: "https://github.com/zbencz3/kountr/issues?q=is%3Aopen+label%3Aready-for-gate",
     };
-  }
-
-  const agent = latestRun(runs, AGENT_WORKFLOW);
-  if (agent) {
-    for (const [node, state] of Object.entries(agentStates(agentJobs))) {
-      if (state !== "idle" && state !== "skipped") {
-        live[node] = { state, label: RUN_LABEL[state], short: RUN_SHORT[state], url: agent.html_url };
-      }
-    }
   }
 
   const release = latestRun(runs, RELEASE_WORKFLOW);
