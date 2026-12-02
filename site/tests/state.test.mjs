@@ -382,3 +382,23 @@ test("the text inside a node fits the node, while the line above the canvas says
   fits({ runs: [agentRun("in_progress")], agentJobs: checking, issues: [] });
   fits({ runs: [agentRun("in_progress")], agentJobs: [job("Freeze the approved issue", "completed", "success")], issues: [] });
 });
+
+test("while an issue is followed every step is done, current or not reached", () => {
+  const { live } = deriveCanvas({ runs: [agentRun("in_progress"), run("Triage", "completed", "success", "2026-12-02T08:00:00Z")], releaseJobs: [],
+    agentJobs: checking, issues: [numbered(17, "Friendlier empty state", "agent:queued")] });
+  const mark = (node) => ["behind", "current", "ahead"].filter((name) => live[node]?.[name]).join();
+  assert.deepEqual(FLOW.map(mark), ["behind", "behind", "behind", "behind", "behind", "current", "ahead", "ahead", "ahead", "ahead", "ahead", "ahead", "ahead"]);
+  // Intake is done for this issue and still counts what is open; the plan was skipped, so it gets no tick.
+  assert.deepEqual([live.intake.state, live.intake.short], ["passed", "1 open"]);
+  assert.equal(live.plan.state, "idle");
+  // Steps after the release keep their own words.
+  assert.equal(live.gateB.short, undefined);
+});
+
+test("a step after the release that is busy with an earlier release keeps its state", () => {
+  const releasing = [run("Release", "waiting", null, "2026-12-02T07:00:00Z"), agentRun("in_progress")];
+  const jobs = [job("Archive, sign and upload", "completed", "success"), job("Offer the build to external testers", "waiting")];
+  const { live } = deriveCanvas({ runs: releasing, releaseJobs: jobs, agentJobs: checking, issues: [] });
+  assert.equal(live.gateB.state, "waiting");
+  assert.equal(live.gateB.ahead, undefined);
+});
