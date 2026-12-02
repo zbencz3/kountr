@@ -1,0 +1,95 @@
+"""Properties of the agent workflows that keep a secret away from anything the agent wrote.
+
+These read the workflow files as text. They cannot prove the workflows are safe; they stop the
+specific mistakes that were made once from being made again unnoticed.
+"""
+import re
+import unittest
+from pathlib import Path
+
+WORKFLOWS = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+
+
+def job(text, name):
+    """The text of one job, from its `  name:` line to the next job at the same indent."""
+    match = re.search(rf"^  {re.escape(name)}:\n(.*?)(?=^  [a-z0-9_]+:\n|\Z)", text, re.MULTILINE | re.DOTALL)
+    assert match, f"job {name} not found"
+    return match.group(1)
+
+
+class AgentAttemptTests(unittest.TestCase):
+    TEXT = (WORKFLOWS / "agent-attempt.yml").read_text()
+
+    def test_the_job_that_runs_the_agent_s_code_holds_no_secret(self):
+        check = job(self.TEXT, "check")
+        self.assertNotIn("secrets.", check)
+        self.assertNotIn("environment:", check)
+        self.assertNotIn("github.token", check)
+        self.assertRegex(check, r"permissions:\n      contents: read\n    outputs")
+
+    def test_the_job_that_holds_the_credential_runs_nothing_the_agent_wrote(self):
+        agent = job(self.TEXT, "agent")
+        self.assertIn("secrets.ANTHROPIC_API_KEY", agent)
+        for forbidden in ("xcodebuild", "verify.sh", "xcodegen", "simctl", "npm test", "swift "):
+            self.assertNotIn(forbidden, agent)
+        self.assertEqual(agent.count("secrets."), 2)  # both on the one step that runs the agent
+
+    def test_protected_paths_are_refused_before_anything_is_built(self):
+        check = job(self.TEXT, "check")
+        self.assertLess(check.index("protected_paths.py"), check.index("verify.sh"))
+        self.assertLess(check.index("protected_paths.py"), check.index("xcode-select"))
+        self.assertIn("if: steps.protected.outputs.state == 'clean'", check)
+
+    def test_the_check_script_comes_from_the_untouched_checkout(self):
+        check = job(self.TEXT, "check")
+        self.assertIn('pipeline/scripts/pipeline/verify.sh --repo "$PWD/work"', check)
+        self.assertNotIn("work/scripts/", self.TEXT)
+
+    def test_a_patch_is_only_used_if_it_is_the_one_the_agent_job_produced(self):
+        self.assertGreaterEqual(self.TEXT.count("shasum -a 256"), 3)
+        self.assertIn('[ "$actual" != "$PATCH_SHA256" ]', job(self.TEXT, "check"))
+
+
+class GateWorkflowTests(unittest.TestCase):
+    TEXT = (WORKFLOWS / "gate-a.yml").read_text()
+
+    def test_no_interpreter_starts_inside_the_patched_checkout(self):
+        for name in ("gate-a.yml", "agent-attempt.yml"):
+            text = (WORKFLOWS / name).read_text()
+            for match in re.finditer(r"^.*python3.*$", text, re.MULTILINE):
+                self.assertIn("python3 -I", match.group(0), f"{name}: {match.group(0).strip()}")
+            publish_like = text if name == "gate-a.yml" else job(text, "check")
+            self.assertNotIn("working-directory: work", publish_like)
+            self.assertNotRegex(publish_like, r"\bcd work\b")
+
+    def test_the_branch_name_is_built_from_the_issue_number_not_read_from_a_file(self):
+        publish = job(self.TEXT, "publish")
+        self.assertEqual(publish.count('branch="agent/issue-$ISSUE"'), 2)
+        self.assertNotIn('["branch"]', publish)
+        self.assertIn('[[ "$ISSUE" =~ ^[0-9]+$ ]]', job(self.TEXT, "freeze"))
+
+    def test_the_task_is_frozen_from_the_event_that_carried_the_label(self):
+        freeze = job(self.TEXT, "freeze")
+        self.assertIn('--issue "$GITHUB_EVENT_PATH"', freeze)
+        self.assertIn("edited after triage", freeze)
+
+    def test_the_publish_job_has_no_model_credential_and_asks_for_two_permissions_only(self):
+        publish = job(self.TEXT, "publish")
+        self.assertNotIn("ANTHROPIC", publish)
+        self.assertNotIn("CLAUDE_CODE", publish)
+        self.assertIn("permission-contents: write", publish)
+        self.assertIn("permission-pull-requests: write", publish)
+
+    def test_unrelated_label_events_cannot_displace_a_waiting_approval(self):
+        self.assertNotRegex(self.TEXT, r"(?m)^concurrency:")
+
+    def test_only_one_agent_runs_at_a_time(self):
+        self.assertIn("group: agent-model", job((WORKFLOWS / "agent-attempt.yml").read_text(), "agent"))
+
+    def test_every_agent_workflow_has_the_kill_switch(self):
+        for name in ("gate-a.yml", "triage.yml"):
+            self.assertIn("vars.AGENT_ENABLED == 'true'", (WORKFLOWS / name).read_text(), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

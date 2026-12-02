@@ -63,6 +63,9 @@ jobs:
   apply:
     name: Label and comment
     needs: classify
+    # Also when the model job failed outright: the issue then gets "needs-human" and the reason,
+    # instead of being left with no label and no comment.
+    if: always() && needs.classify.result != 'skipped' && needs.classify.result != 'cancelled'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -80,7 +83,8 @@ jobs:
       - name: Decide
         run: |
           gh api "repos/$REPO/issues/$ISSUE" > "$RUNNER_TEMP/issue.json"
-          python3 scripts/pipeline/triage.py decide --issue "$RUNNER_TEMP/issue.json" --answer-b64 "$ANSWER_B64" \
+          # An empty answer means the model job produced nothing; "e30=" is an empty JSON object.
+          python3 scripts/pipeline/triage.py decide --issue "$RUNNER_TEMP/issue.json" --answer-b64 "${ANSWER_B64:-e30=}" \
             --labels-out "$RUNNER_TEMP/labels.txt" --comment-out "$RUNNER_TEMP/comment.md"
       - name: Replace the earlier triage labels
         run: |

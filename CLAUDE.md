@@ -51,6 +51,9 @@ echo "exit status: $?"
 xcrun xccov view --report --json TestResults.xcresult > coverage.json
 python3 scripts/coverage_gate.py coverage.json --floor scripts/coverage-floor.json
 
+# Screenshots of the main screens (a UI test), as PNG files
+scripts/pipeline/screenshots.sh /tmp/kountr-screenshots
+
 # Script tests
 python3 -m unittest discover -s scripts/tests
 node --test site/tests/state.test.mjs

@@ -56,8 +56,7 @@ jobs:
           fi
           gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/change.diff"
           gh api "repos/$REPO/issues/$issue/comments" --paginate --slurp | jq 'add' > "$RUNNER_TEMP/comments.json"
-          python3 scripts/pipeline/task.py --comments "$RUNNER_TEMP/comments.json" \
-            --prompt-out "$RUNNER_TEMP/unused-prompt.md" --task-out "$RUNNER_TEMP/task.json"
+          python3 -I scripts/pipeline/task.py --comments "$RUNNER_TEMP/comments.json" --task-out "$RUNNER_TEMP/task.json"
       - name: Install the model client (pinned)
         run: |
           python3 -m pip install --quiet --disable-pip-version-check --only-binary ":all:" \
@@ -67,7 +66,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          python3 scripts/pipeline/review.py read --task "$RUNNER_TEMP/task.json" \
+          python3 -I scripts/pipeline/review.py read --task "$RUNNER_TEMP/task.json" \
             --diff "$RUNNER_TEMP/change.diff" --github-output "$GITHUB_OUTPUT"
 
   comment:
@@ -91,9 +90,9 @@ jobs:
       - name: Check the answer and write the comment
         run: |
           gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/change.diff"
-          python3 scripts/pipeline/review.py comment --diff "$RUNNER_TEMP/change.diff" \
+          python3 -I scripts/pipeline/review.py comment --diff "$RUNNER_TEMP/change.diff" \
             --answer-b64 "$ANSWER_B64" --comment-out "$RUNNER_TEMP/review.md"
       - name: Post or update the review comment
         run: |
-          python3 scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$PR" \
+          python3 -I scripts/pipeline/upsert_comment.py --repo "$REPO" --issue "$PR" \
             --body-file "$RUNNER_TEMP/review.md" --marker "<!-- kountr:review -->"

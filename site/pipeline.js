@@ -48,7 +48,7 @@ export const NODES = [
   },
   {
     id: "implement", number: "4", title: "Implement", kind: "step", build: "written", x: column(4), y: TOP,
-    summary: "A coding agent edits files, with limits on spend, time, turns and rounds. Its work leaves the job as a patch file.",
+    summary: "A coding agent edits files, with limits on spend, time, turns and attempts. Nothing it writes is built or run in this job; its work leaves as a patch file and a hash.",
     facts: [
       "File tools only: no shell, no web access.",
       "Cannot push or write to the repository, and holds no signing secrets.",
@@ -61,9 +61,9 @@ export const NODES = [
   },
   {
     id: "verify", number: "5", title: "Self-verify", kind: "step", build: "written", x: column(5), y: TOP,
-    summary: "The build and the unit tests run on the agent's changes. A failure goes back to the agent, at most three rounds inside one budget.",
+    summary: "A separate job applies the agent's patch to a clean checkout, refuses protected paths, then builds and runs the unit tests. On a failure the agent gets one more attempt inside the same budget.",
     facts: [
-      "The checks run without the model credential, because they execute code the agent wrote.",
+      "This job holds no secret of any kind, because it runs code the agent wrote.",
       "After the limit the issue is handed to a person.",
     ],
     links: [{ label: "verify.sh", href: file("scripts/pipeline/verify.sh") }],

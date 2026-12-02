@@ -48,6 +48,7 @@ does not hold up the next release.
 | Notes | Linux | App Store Connect key | the drafted notes, as data |
 | External | Linux | App Store Connect key, after approval | nothing else |
 | Report | Linux | permission to open an issue | the run's job list |
+| Notify | Linux | a Telegram bot token | the tag and the run's link |
 
 - The signing job never sees issue text, pull request text or artifacts from other workflows.
 - Pull request titles do reach the notes job. They are reduced to plain ASCII text with a length cap by
@@ -65,6 +66,32 @@ upload and manage TestFlight builds.
 
 Local builds are unchanged: `project.yml` sets `PROVISIONING_PROFILE_SPECIFIER` from two build settings
 (`KOUNTR_APP_PROFILE`, `KOUNTR_WIDGET_PROFILE`) that are empty unless the release workflow passes them.
+
+## Telegram messages
+
+When a build reaches internal testers, when the external step is waiting for approval, when it has been
+approved and run, and when the train stops, the owner gets a short Telegram message with the tag and a
+link to the run ([`scripts/pipeline/notify.py`](../scripts/pipeline/notify.py)).
+
+- The message is a fixed sentence plus values the pipeline computed itself. Nothing a stranger wrote is
+  ever sent, and a message can only link into GitHub.
+- It is a pointer, not a control: decisions are still made in GitHub. Approve and Reject buttons are a
+  later step.
+- A message that cannot be sent is a warning in the log, never a failed release. Without the two secrets
+  the job says "not configured" and does nothing.
+
+Setup: create a bot with BotFather, send it one message from your account, and store the token and your
+chat ID in an environment named `notify`, restricted to `main`:
+
+```bash
+gh secret set TELEGRAM_BOT_TOKEN --env notify --repo zbencz3/kountr
+```
+
+```bash
+gh secret set TELEGRAM_CHAT_ID --env notify --repo zbencz3/kountr
+```
+
+Not verified yet: no message has been sent to Telegram; the sending code is tested against a fake server.
 
 ## One-time setup (owner only)
 

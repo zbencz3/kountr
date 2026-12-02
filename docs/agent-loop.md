@@ -20,8 +20,10 @@ risk, whether it is clear enough to start, and at most two questions. Ordinary c
 What keeps an issue from talking its way through:
 
 - **The issue is cleaned first** ([`sanitize.py`](../scripts/pipeline/sanitize.py)): HTML comments, hidden
-  blocks, invisible and direction-changing characters and control sequences are removed. What a reader
-  of the issue page cannot see, the model does not see.
+  blocks, Markdown that renders as nothing, invisible and direction-changing characters and control
+  sequences are removed, and the text is fenced in a tag with a random name. The aim is that the model
+  sees what a reader of the issue page sees.
+- **Triage records what it read.** Its comment carries a hash of the cleaned text, which Gate A checks.
 - **The model's answer is data.** Each field must be one of a fixed list of values, or the whole answer
   is discarded and the issue goes to a person. A label the model invents never reaches the issue.
 - **The pipeline's own word list has the last say.** An issue that mentions purchases, iCloud sync or
@@ -46,50 +48,74 @@ Work starts only when the owner adds the label `agent:go`. No model runs at this
 
 - **Only the owner counts.** If anyone else adds the label, it is removed and a comment says why.
 - **The task is frozen.** The cleaned title and body are written into a comment together with their
-  SHA-256. Every later step reads the task from that comment and checks the hash; it never reads the live
-  issue or its other comments. Editing the issue after approval changes nothing. To change the task:
-  remove `agent:go`, edit, approve again.
+  SHA-256. The text is taken from the event that carried the label, so it is the issue as it was at that
+  moment. Every later step reads the task from that comment; it never reads the live issue or its other
+  comments. Editing the issue after approval changes nothing.
+- **It must be the text triage read.** If the issue was edited after triage, the label is removed and a
+  comment asks for triage to be run again first.
 - **Only the pipeline's own comment is trusted.** The agent's task is read from the newest snapshot that
-  the Actions bot wrote and whose hash still matches. A comment by someone else that imitates one is
-  ignored.
+  the Actions bot wrote. It must match its own hash and be the one approved in this run; if the newest
+  one is damaged the run stops, it does not fall back to an older one. A comment by someone else that
+  imitates a snapshot is ignored.
 
 ## The agent's run (steps 4 to 6)
 
-Same workflow, three more jobs. Code: [`task.py`](../scripts/pipeline/task.py),
+Workflows: [`gate-a.yml`](../.github/workflows/gate-a.yml) and the reusable
+[`agent-attempt.yml`](../.github/workflows/agent-attempt.yml). Code: [`task.py`](../scripts/pipeline/task.py),
 [`agent_run.py`](../scripts/pipeline/agent_run.py), [`verify.sh`](../scripts/pipeline/verify.sh),
 [`protected_paths.py`](../scripts/pipeline/protected_paths.py), [`evidence.py`](../scripts/pipeline/evidence.py).
 
-| Job | Holds | Cannot |
+The rule the design follows: **no job that builds or runs what the agent wrote holds a secret.**
+
+| Job | Holds | Does not |
 |---|---|---|
-| Agent implements the task | the model credential, the frozen task | push or write to the repository (read-only token); run commands or reach the web (the agent has file tools only) |
-| Check the patch and open the pull request | a short-lived GitHub App token that can push a branch and open a pull request | reach the model; it never executes the patch |
+| Agent edits the code | the model credential, the frozen task | build, run or load anything the agent wrote; push or write to the repository |
+| Check the agent's changes | nothing: no secrets, no environment, a read-only token | hold anything worth stealing; it is the only place the agent's code runs |
+| Check the patch and open the pull request | a short-lived GitHub App token (contents and pull requests) | reach the model; build or run the patch; start an interpreter in the patched checkout |
 | Record the outcome on the issue | permission to comment and label | anything else |
 
 How a run goes:
 
-1. **The task** is built from the Gate A snapshot and placed after a fixed set of instructions, fenced
-   off as data.
-2. **The agent edits files.** Its toolbox is read, search, edit and write. It has no shell, no web access
-   and no MCP servers, and prompts for anything else are denied. It reads `CLAUDE.md` and the
-   [`kountr-change`](../.claude/skills/kountr-change/SKILL.md) skill.
-3. **The checks run** ([`verify.sh`](../scripts/pipeline/verify.sh)): regenerate the project, validate the
-   What's New file, build, run the unit tests. They execute code the agent wrote, so they run in a child
-   process with the model credentials removed from its environment.
-4. **Failures go back to the agent**, in the same session, with a short description of what failed. At
-   most three rounds, inside one budget for the whole run (default $1.00). If the check script itself
-   breaks, the run stops at once; the agent is not asked to fix the pipeline.
-5. **The work leaves as a patch file.** A second job applies it to a clean checkout and checks every
-   changed path against the protected list **before anything is pushed**. The scripts that judge the
-   patch come from a separate, untouched checkout, so a patch cannot change the code that checks it.
-6. **A pull request is opened by ordinary code**, not by the model, on the branch `agent/issue-<number>`.
-   Its body is the evidence: the task and its snapshot hash, the agent's final message quoted as plain
-   text, the files, the checks that ran, edits to existing tests called out for the reviewer, and the
-   run's model, turns, time and cost. CI then runs on it like on any pull request, plus the
-   protected-path check again.
-7. **If there is no pull request**, the issue gets a comment saying why, with the failed check and the
-   agent's last message, and the label `needs-human`. Nothing is pushed.
+1. **The task** is read from the Gate A snapshot and must be the snapshot approved in this run. It is
+   placed after a fixed set of instructions, inside a tag with a random name that the text could not
+   have predicted, so it cannot close its own fence.
+2. **The agent edits files.** Read, search, edit and write, and nothing else: no shell or other
+   code-running tool, no web access, no MCP servers. It runs in Claude Code's restricted mode, which
+   confines the file tools to the checkout, does not load the repository's own settings or hooks, and
+   refuses writes to settings and git files. Anything that would need a permission prompt is denied.
+3. **Its work leaves that job as a patch file and a SHA-256.** Every later job uses the patch only if
+   its hash is the one the agent job put out.
+4. **A second job checks it.** It applies the patch to a clean checkout and refuses protected paths
+   **before anything is built**. Then it regenerates the project, validates the What's New file, builds
+   and runs the unit tests, using the check script from a separate, untouched checkout.
+5. **If the build or the tests fail, there is one more attempt**, with the budget that is left. It is a
+   fresh run that starts from the first attempt's changes and gets what the checks reported, fenced as
+   output to diagnose. A protected path, a patch that does not apply, or a check script that itself
+   breaks is not retried.
+6. **The publish job checks the patch against the protected paths again**, then pushes
+   `agent/issue-<number>` (the name is built from the issue number, never read from a file) and opens
+   the pull request. Ordinary code writes the body: the task and its snapshot hash, the agent's final
+   message inside a code fence, the files, the checks, changed or removed test lines called out for the
+   reviewer, and the run's attempts, turns, time and cost.
+7. **If there is no pull request**, the issue gets a comment saying why, and the label `needs-human`.
 
 The agent cannot merge. Branch protection applies to everyone, and the GitHub App is not a bypass actor.
+
+### What this does not protect against
+
+- **The pre-PR checks are the agent's own report.** They run in a job that executes the agent's code, so
+  a hostile change could fake their result. That is why the pull request says so, and why the required
+  CI checks on the pull request and a person's review are the real gates. The same job can at worst
+  cause a pull request to be opened for a change that then fails CI.
+- **The model credential is still in the agent job.** The agent has no tool that could send it anywhere,
+  but the protection is the tool list and restricted mode, not physics. Use an API key in its own
+  workspace with a spend limit, so a leak has a ceiling.
+- **Text cleaning is best effort.** The owner approves, and the agent receives, the cleaned text; some
+  Markdown trick may still show a reader of the issue page something different. The approval snapshot
+  shows exactly what the agent was given.
+- **An issue edited between the owner reading it and clicking** is caught only if triage had read it
+  (the text must match what triage read). An issue approved without triage is frozen as it was when the
+  label event fired.
 
 ### The review agent (step 7)
 
@@ -102,11 +128,12 @@ a test weakened or a behaviour left untested, and up to eight findings.
 
 | Job | Holds | Cannot |
 |---|---|---|
-| Read the change | the model key, the task, the diff | write anywhere; the model has no tools |
+| Read the change | the model key, the task, the diff | write anywhere; the model has no tools; nothing from the pull request is built or run |
 | Post the review | permission to comment on the pull request | reach the model; approve or request changes |
 
 - It runs only for the agent's branches in this repository. Pull requests from forks do not start it.
 - The scripts come from the base branch, so a pull request cannot change the code that reviews it.
+- The task and the diff are each fenced in a tag with a random name, so neither can close its own fence.
 - The answer is checked against fixed lists; a finding may only name a file that is in the diff; the
   comment is written by code. A diff too long to read whole is not reviewed at all, and the comment
   says so, because a partial review that looks complete is worse than none.
@@ -117,22 +144,28 @@ a test weakened or a behaviour left untested, and up to eight findings.
 
 | Limit | Value | Where |
 |---|---|---|
-| Spend per run, all rounds | $1.00 (`AGENT_BUDGET_USD`) | `--max-budget-usd`, tracked across rounds |
-| Rounds | 3 | `agent_run.py` |
-| Turns per round | 40 | `--max-turns` |
-| Time | 35 minutes for the agent step, 45 for the job | workflow timeouts |
+| Spend per run, both attempts together | $1.00 (`AGENT_BUDGET_USD`) | `--max-budget-usd`; the second attempt gets what the first left |
+| Attempts | 2 | `gate-a.yml` |
+| Turns per attempt | 40 | `--max-turns` |
+| Time | 22 minutes for the agent step, 20 for build and tests | workflow timeouts |
 | Files changed | 30 | `protected_paths.py` |
-| Runs at once | 1 for the repository | workflow concurrency |
+| Agents running at once | 1 for the repository | job concurrency |
 
-### Rehearsal (2026-12-01)
+### Rehearsals (2026-12-01 and 02)
 
-The run was rehearsed once on a developer machine, on a throwaway clone, with a text-change task
-("change the sentence under 'No Events Yet'"): the agent changed the right line and added a correct What's
-New entry in two files, in 14 turns and 29 seconds, for $0.17 on `claude-sonnet-5-5`. The first rehearsal
-also found a bug in the check script (fixed, with a test for how the runner reports it). The agent's
-changes then passed the real build and all 106 unit tests, applied cleanly as a patch, passed the
-protected-path check, and produced the pull request text. One run is not a measurement; the eval phase
-does that.
+Two real runs on a developer machine, on throwaway copies, before anything ran on GitHub.
+
+| Task | Result | Turns | Agent time | Cost (`claude-sonnet-5-5`) |
+|---|---|---|---|---|
+| Change the sentence under "No Events Yet" | right line changed, correct What's New entry (2 files) | 14 over 2 rounds | 29 s | $0.17 |
+| Show the version and build at the bottom of What's New | new function, view change, test, What's New entry (4 files) | 12 | 20 s | $0.09 |
+
+The first used an earlier design and cost a second round only because of a bug in the check script,
+since fixed. The second used the design described above: restricted mode, edit-only, then the
+secret-free check, which passed (107 unit tests). Restricted mode was also tested directly: a write
+outside the checkout, to `.claude/settings.json` and to `.git/hooks` were each refused.
+
+Two easy tasks are not a measurement. The eval phase does that.
 
 ## Stopping everything
 
@@ -159,8 +192,9 @@ Backups: disable a workflow under Actions, or revoke the model key in the Claude
    `main`: its workflow runs on the agent's pull request branches.
 
    For the agent's run, a second environment `agent-implement` (restricted to `main`) with its own
-   credential: either `ANTHROPIC_API_KEY` (a second key with its own spend limit) or
-   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude subscription).
+   credential. Recommended: `ANTHROPIC_API_KEY`, a second key in its own workspace with a spend limit, so
+   that a leak has a ceiling. `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, billed to a Claude
+   subscription) also works, but a leaked subscription token has no such limit.
 3. **A GitHub App for the agent's pull requests.** A pull request opened with the workflow's own token
    does not start CI, so the publish job uses an App:
    - Settings → Developer settings → GitHub Apps → New GitHub App. Name it (for example
@@ -191,9 +225,10 @@ Backups: disable a workflow under Actions, or revoke the model key in the Claude
 ## Not verified yet
 
 Nothing on this page has run on GitHub yet. The review agent has only been exercised against a fake
-model server; its judgement on real pull requests is untested. For the agent's run, beyond the rehearsal above: installing
-the agent on a hosted runner, the App token, the push and the pull request call are untested, and the
-agent has only been tried on one easy task.
+model server; its judgement on real pull requests is untested. For the agent's run, beyond the rehearsals above: installing
+the agent on a hosted runner, environment secrets inside the reusable workflow, the artifact hand-over
+between jobs, the App token, the push and the pull request call are untested, and the agent has only been
+tried on two easy tasks.
 
 For triage and Gate A, checked so far: the unit tests (cleaning, validation, the
 decision rules, the snapshot round trip and tamper check), and the model call against a fake server with
