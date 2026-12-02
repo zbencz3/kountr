@@ -273,6 +273,16 @@ jobs:
             echo "state=broken" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Capture the screens after the change, and on main for comparison
+        # Pictures for the reviewer. Never a reason to fail: the checks above decide.
+        if: steps.checks.outputs.state == 'passed'
+        timeout-minutes: 12
+        continue-on-error: true
+        run: |
+          mkdir -p checks/screens/after checks/screens/before
+          pipeline/scripts/pipeline/screenshots.sh "$PWD/checks/screens/after" --repo "$PWD/work" || true
+          pipeline/scripts/pipeline/screenshots.sh "$PWD/checks/screens/before" --repo "$PWD/pipeline" || true
+
       - name: Result
         id: result
         if: always()

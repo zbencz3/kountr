@@ -123,11 +123,18 @@ How a run goes:
    reviewer, and the run's attempts, turns, time and cost.
 7. **If there is no pull request**, the issue gets a comment saying why, and the label `needs-human`.
 
+**Before and after pictures.** When the checks pass, the same secret-free job captures three screens
+(event list, Settings, What's New) on the change and on `main`, with a fixed clock and status bar so an
+unchanged screen comes out byte-identical. The publish job accepts only plain PNG files of a sane size,
+stores them on a branch that holds nothing but pictures (`agent-screenshots`), and the pull request shows
+them side by side with each screen marked "changed" or "same". Like the checks, they are the agent's own
+report. Taking or storing pictures can fail without failing the run.
+
 The agent cannot merge. Branch protection applies to everyone, and the GitHub App is not a bypass actor.
 
 ### What this does not protect against
 
-- **The pre-PR checks are the agent's own report.** They run in a job that executes the agent's code, so
+- **The pre-PR checks and pictures are the agent's own report.** They run in a job that executes the agent's code, so
   a hostile change could fake their result. That is why the pull request says so, and why the required
   CI checks on the pull request and a person's review are the real gates. The same job can at worst
   cause a pull request to be opened for a change that then fails CI.

@@ -105,6 +105,41 @@ def files_list(files: object) -> str:
     return "\n".join(lines) or "- (no files)"
 
 
+SCREEN_URL = re.compile(r"https://raw\.githubusercontent\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/issue-\d+/run-\d+/(before|after)/[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.png")
+
+
+def screens_section(screens: object) -> str:
+    """Before and after pictures, side by side. Only pictures stored by the pipeline itself are shown."""
+    rows = []
+    for screen in screens if isinstance(screens, list) else []:
+        if not isinstance(screen, dict):
+            continue
+        name = re.sub(r"[^A-Za-z0-9._-]", "", str(screen.get("name", "")))[:60]
+        after, before = str(screen.get("after") or ""), str(screen.get("before") or "")
+        if not name or not SCREEN_URL.fullmatch(after) or (before and not SCREEN_URL.fullmatch(before)):
+            continue
+        left = f'<img src="{before}" width="240" alt="{name} before">' if before else "(new screen)"
+        note = "changed" if screen.get("changed") is True else "same"
+        rows.append(f'| `{name}` ({note}) | {left} | <img src="{after}" width="240" alt="{name} after"> |')
+    if not rows:
+        return ""
+    changed = sum(1 for row in rows if "(changed)" in row)
+    return "\n".join([
+        "## Screens",
+        f"{changed} of {len(rows)} screens look different from `main`. Captured in the job that runs the agent's code, "
+        "so they are the agent's own report, like the checks above.",
+        "",
+        "<details><summary>Before and after</summary>",
+        "",
+        "| Screen | Before (`main`) | After (this change) |",
+        "|---|---|---|",
+        *rows,
+        "",
+        "</details>",
+        "",
+    ])
+
+
 def task_fields(task: dict) -> dict:
     """The task as shown in a comment: an integer, a hex string and a plain name."""
     sha = str(task.get("sha256", ""))
@@ -121,7 +156,7 @@ def pr_title(task: dict) -> str:
     return shown["title"] or f"Changes for issue {shown['number']}"
 
 
-def pr_body(task: dict, agent: dict, checks: object, files: object, flags: list[str], run_url: str) -> str:
+def pr_body(task: dict, agent: dict, checks: object, files: object, flags: list[str], run_url: str, screens: object = None) -> str:
     shown = task_fields(task)
     sections = [
         PR_MARKER,
@@ -145,8 +180,11 @@ def pr_body(task: dict, agent: dict, checks: object, files: object, flags: list[
         "These ran in a job that builds and runs the agent's code, so treat them as the agent's own report. "
         "The required CI checks on this pull request are the independent result.",
         "",
-        "## Where a reviewer should look",
     ]
+    pictures = screens_section(screens)
+    if pictures:
+        sections.append(pictures)
+    sections.append("## Where a reviewer should look")
     if flags:
         sections.extend(f"- {sanitize.plain_line(flag, 200)}" for flag in flags)
     else:
@@ -201,6 +239,7 @@ def main(argv: list[str]) -> int:
             command.add_argument("--files", type=Path, required=True)
             command.add_argument("--flags", type=Path, required=True)
             command.add_argument("--title-out", type=Path, required=True)
+            command.add_argument("--screens", type=Path, help="screens.json written by screens.py")
         else:
             command.add_argument("--reason", required=True)
             command.add_argument("--pushed", action="store_true")
@@ -212,7 +251,7 @@ def main(argv: list[str]) -> int:
     if args.command == "pr":
         flags = [line for line in args.flags.read_text().splitlines() if line.strip()] if args.flags.exists() else []
         args.title_out.write_text(pr_title(task) + "\n")
-        args.body_out.write_text(pr_body(task, agent, checks, load(args.files, []), flags, args.run_url))
+        args.body_out.write_text(pr_body(task, agent, checks, load(args.files, []), flags, args.run_url, load(args.screens, None)))
     else:
         args.body_out.write_text(failure_comment(task, agent, checks, args.reason, args.run_url, args.pushed))
     return 0
