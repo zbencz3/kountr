@@ -12,8 +12,8 @@ workflow token, and those start no workflow, so reacting to single label events 
 uses each issue's number, state and label names, never its title or body, and writes only the Status field.
 
 The board belongs to the owner's account, so writing to it needs a token that can write to a user-owned
-project (a fine-grained personal token with "Projects: read and write" only). Without that token the
-workflow does nothing.
+project (a classic personal token with only the `project` scope; fine-grained tokens cannot reach
+user-owned projects). Without that token the workflow does nothing.
 """
 from __future__ import annotations
 

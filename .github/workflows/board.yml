@@ -10,7 +10,8 @@ name: Board
 #
 # Who holds what:
 #   move   a token that can write to the owner's project, and nothing else (environment `board`, secret
-#          PROJECT_TOKEN: a fine-grained personal token with "Projects: read and write" only). It uses issue
+#          PROJECT_TOKEN: a classic personal token with only the `project` scope, since fine-grained tokens
+#          cannot reach user-owned projects). It uses issue
 #          numbers, states and label names, never titles or bodies. Without the token it does nothing.
 on:
   issues:
