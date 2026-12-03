@@ -10,6 +10,10 @@ rate, cost per merged change, cycle time) are built from it, so they cover every
 
 A line holds numbers, dates and short codes, nothing else: every value here comes from the pipeline's own
 job outputs, and none of them is free text. A reason the pipeline does not know becomes "other".
+
+`usage` adds up what the model calls of the run used (planning and each attempt): tokens, cache reads and
+writes, model time and what caching saved. It is null for a run that reported none, so a line written before
+it existed, or by a run that never reached the model, does not count as a run that used nothing.
 """
 from __future__ import annotations
 
@@ -19,6 +23,9 @@ import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import usage  # noqa: E402
 
 VERSION = 1
 ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
@@ -73,6 +80,18 @@ def money(value: str) -> float:
     return round(amount, 4) if 0 <= amount < 100 else 0.0
 
 
+def run_usage(*texts: str) -> dict | None:
+    """The sum of the steps' usage records. None when no step reported one."""
+    parts = [part for part in (usage.parse(text) for text in texts) if part]
+    if not parts:
+        return None
+    total = {key: sum(part[key] for part in parts) for key in (*usage.TOKENS, "api_ms")}
+    # A saving known for only some steps would read as the run's whole saving, so it is unknown instead.
+    savings = [part["saved_usd"] for part in parts]
+    total["saved_usd"] = None if None in savings else round(sum(savings), 4)
+    return total
+
+
 def line(args: argparse.Namespace) -> dict:
     for name in ("a1_result", "a2_result"):
         if not RESULTS.fullmatch(getattr(args, name)):
@@ -102,6 +121,7 @@ def line(args: argparse.Namespace) -> dict:
         "cost_usd": round(money(args.plan_cost) + money(args.a1_cost) + money(args.a2_cost), 4),
         "pull": int(args.pull) if published and str(args.pull).isdigit() and int(args.pull) > 0 else None,
         "revision": flag(args.revision) is True,
+        "usage": run_usage(args.plan_usage, args.a1_usage, args.a2_usage),
     }
 
 
@@ -125,11 +145,13 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--started", required=True)
     parser.add_argument("--ended", default=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     parser.add_argument("--plan-cost", default="")
+    parser.add_argument("--plan-usage", default="")
     for attempt in ("a1", "a2"):
         parser.add_argument(f"--{attempt}-result", default="")
         parser.add_argument(f"--{attempt}-passed", default="")
         parser.add_argument(f"--{attempt}-reason", default="")
         parser.add_argument(f"--{attempt}-cost", default="")
+        parser.add_argument(f"--{attempt}-usage", default="")
     parser.add_argument("--published", default="")
     parser.add_argument("--publish-reason", default="")
     parser.add_argument("--pull", default="")

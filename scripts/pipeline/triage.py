@@ -19,17 +19,17 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import links  # noqa: E402
 import sanitize  # noqa: E402
 import snapshot  # noqa: E402
+import usage as model_usage  # noqa: E402
 
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = 2000  # the answer is about 150 tokens; the rest is headroom for the model's thinking
-# US dollars per million tokens for MODEL, used only to report what a run cost.
-PRICE_IN, PRICE_OUT = 0.10, 0.50
 
 TYPES = ("bug", "feature", "chore", "copy")
 AREAS = ("ui", "widget", "data", "sync", "purchases", "settings", "pipeline", "other")
@@ -119,6 +119,7 @@ def call_model(issue: dict) -> dict:
     import anthropic  # imported here so the rest of this file needs nothing but the standard library
 
     client = anthropic.Anthropic()
+    started = time.monotonic()
     try:
         response = client.messages.create(
             model=MODEL,
@@ -144,7 +145,7 @@ def call_model(issue: dict) -> dict:
         result = json.loads(text)
     except ValueError as error:
         raise TriageError(f"the model's answer is not JSON: {error}: {text!r}") from error
-    usage = {"model": MODEL, "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}
+    usage = model_usage.from_api(MODEL, response.usage, int((time.monotonic() - started) * 1000))
     return {"result": result, "usage": usage}
 
 
@@ -212,7 +213,8 @@ def decide(issue: dict, checked: dict) -> dict:
 
 
 def cost_usd(usage: dict) -> float:
-    return usage.get("input_tokens", 0) * PRICE_IN / 1e6 + usage.get("output_tokens", 0) * PRICE_OUT / 1e6
+    """Dollars at list price for this file's model, cache reads and writes included."""
+    return model_usage.api_cost(MODEL, usage)
 
 
 def read_digest(issue: dict) -> str:
@@ -310,7 +312,7 @@ def main(argv: list[str]) -> int:
         usage = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
         decision = decide(issue, checked)
         outcome = {**decision, "comment": comment(checked, decision, usage) + "\n" + state_line(issue)}
-        print(f"status: {decision['status']}; cost: ${cost_usd(usage):.4f}")
+        print(f"status: {decision['status']}; cost: ${cost_usd(usage):.4f}; {model_usage.line(usage)}")
     except (TriageError, ValueError) as error:
         print(f"::warning::triage could not be used: {error}")
         outcome = fallback(str(error))

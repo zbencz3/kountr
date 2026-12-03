@@ -52,6 +52,37 @@ def hours(start: str | None, end: str | None) -> float | None:
     return round((b - a).total_seconds() / 3600, 1) if a and b and b >= a else None
 
 
+def caching(runs: list[dict]) -> dict:
+    """Tokens, cache reads and model time over the runs whose line has a usage block. Earlier lines have none
+    and are left out, not counted as zero: `runs` says how many the figures cover."""
+    measured = [run["usage"] for run in runs if isinstance(run.get("usage"), dict)]
+    prompt = sum(int(u.get(key) or 0) for u in measured for key in ("input_tokens", "cache_read_tokens", "cache_write_tokens"))
+    read = sum(int(u.get("cache_read_tokens") or 0) for u in measured)
+    savings = [float(u["saved_usd"]) for u in measured if isinstance(u.get("saved_usd"), (int, float))]
+    seconds = [int(u.get("api_ms") or 0) / 1000 for u in measured if u.get("api_ms")]
+    return {
+        "runs": len(measured),
+        "prompt_tokens": prompt,
+        "output_tokens": sum(int(u.get("output_tokens") or 0) for u in measured),
+        "read_share": round(read / prompt, 3) if prompt else None,
+        "saved_usd": round(sum(savings), 2) if savings else None,
+        "model_seconds_median": round(median(seconds), 1) if seconds else None,
+    }
+
+
+def per_merged(runs: list[dict], merged: dict[int, dict]) -> list[dict]:
+    """What each merged pull request cost: every run for its issue, the ones that ended without a pull request
+    included, because those are part of the price of getting the change in."""
+    rows = []
+    for issue, pull in sorted(merged.items(), key=lambda item: item[1].get("number") or 0):
+        mine = [run for run in runs if run.get("issue") == issue]
+        wasted = sum(float(run.get("cost_usd") or 0) for run in mine if run.get("outcome") != "pull-request")
+        rows.append({"pull": pull.get("number"), "issue": issue, "runs": len(mine),
+                     "spend": round(sum(float(run.get("cost_usd") or 0) for run in mine), 4),
+                     "spend_without_pull": round(wasted, 4)})
+    return rows
+
+
 def build(lines: list[dict], pulls: dict[int, dict]) -> dict:
     runs = sorted(lines, key=lambda item: str(item.get("started", "")))
     reasons: dict[str, int] = {}
@@ -84,6 +115,8 @@ def build(lines: list[dict], pulls: dict[int, dict]) -> dict:
         "pulls": {"opened": len(pulls), "merged": len(merged), "closed": len(closed), "open": len(pulls) - len(merged) - len(closed)},
         "acceptance": share(len(merged), len(merged) + len(closed)),
         "spend": {"total": spend, "per_merged": round(spend / len(merged), 2) if merged else None},
+        "per_merged_pull": per_merged(runs, merged),
+        "caching": caching(runs),
         "hours": {"first_run_to_pull": round(median(to_pull), 1) if to_pull else None,
                   "pull_to_merge": round(median(to_merge), 1) if to_merge else None},
         "revisions": sum(1 for run in runs if run.get("revision")),

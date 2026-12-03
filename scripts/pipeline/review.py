@@ -18,15 +18,15 @@ import base64
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sanitize  # noqa: E402
+import usage as model_usage  # noqa: E402
 
 MODEL = "claude-sonnet-5-5"
 MAX_TOKENS = 8000
-# US dollars per million tokens for MODEL, used only to report what a run cost.
-PRICE_IN, PRICE_OUT = 2.00, 10.00
 # A diff longer than this is not reviewed at all. A partial review that looks complete is worse than none.
 MAX_DIFF_CHARS = 120_000
 MAX_FINDINGS = 8
@@ -141,6 +141,7 @@ def call_model(task: dict, diff: str) -> dict:
 
     messages = build_messages(task, diff)
     client = anthropic.Anthropic()
+    started = time.monotonic()
     try:
         response = client.messages.create(
             model=MODEL,
@@ -164,7 +165,7 @@ def call_model(task: dict, diff: str) -> dict:
         result = json.loads(text)
     except ValueError as error:
         raise ReviewError(f"the model's answer is not JSON: {error}") from error
-    usage = {"model": MODEL, "input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}
+    usage = model_usage.from_api(MODEL, response.usage, int((time.monotonic() - started) * 1000))
     return {"result": result, "usage": usage}
 
 
@@ -203,7 +204,8 @@ def validate(result: object, changed_files: set[str]) -> dict:
 
 
 def cost_usd(usage: dict) -> float:
-    return usage.get("input_tokens", 0) * PRICE_IN / 1e6 + usage.get("output_tokens", 0) * PRICE_OUT / 1e6
+    """Dollars at list price for this file's model, cache reads and writes included."""
+    return model_usage.api_cost(MODEL, usage)
 
 
 def comment(checked: dict, usage: dict) -> str:
@@ -271,7 +273,8 @@ def main(argv: list[str]) -> int:
         checked = validate(answer.get("result"), changed_files(diff))
         usage = answer.get("usage") if isinstance(answer.get("usage"), dict) else {}
         body = comment(checked, usage)
-        print(f"verdict: {checked['verdict']}; findings: {len(checked['findings'])}; cost: ${cost_usd(usage):.3f}")
+        print(f"verdict: {checked['verdict']}; findings: {len(checked['findings'])}; cost: ${cost_usd(usage):.3f}; "
+              f"{model_usage.line(usage)}")
     except (ReviewError, ValueError) as error:
         print(f"::warning::the review could not be used: {error}")
         body = fallback(str(error))

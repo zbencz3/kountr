@@ -23,6 +23,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import usage  # noqa: E402
+
 # The agent's whole toolbox. Anything not listed here does not exist in its session.
 TOOLS = ("Read", "Glob", "Grep", "Edit", "Write")
 # For planning: the agent can look, not touch.
@@ -139,6 +142,7 @@ def summarize(raw: dict, model: str) -> dict:
         "num_turns": int(raw.get("num_turns") or 0),
         "duration_ms": int(raw.get("duration_ms") or 0),
         "total_cost_usd": round(float(raw.get("total_cost_usd") or 0), 4),
+        "usage": usage.from_cli(raw, model) if usage.reported(raw) else None,
         "result": str(raw.get("result") or "")[:MAX_MESSAGE],
     }
 
@@ -180,11 +184,11 @@ def main(argv: list[str]) -> int:
 
     if args.budget < 0.05:
         summary = {"model": args.model, "ok": False, "stopped": "the budget for this run was used up", "num_turns": 0,
-                   "duration_ms": 0, "total_cost_usd": 0.0, "result": ""}
+                   "duration_ms": 0, "total_cost_usd": 0.0, "usage": None, "result": ""}
     elif not args.local_login and not any(os.environ.get(name) for name in CREDENTIALS):
         print("::error::no model credential in the environment (ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN)")
         summary = {"model": args.model, "ok": False, "stopped": "no model credential was configured", "num_turns": 0,
-                   "duration_ms": 0, "total_cost_usd": 0.0, "result": ""}
+                   "duration_ms": 0, "total_cost_usd": 0.0, "usage": None, "result": ""}
     else:
         tools = READ_ONLY_TOOLS if args.read_only else TOOLS
         raw = run_agent(claude_command(args.model, args.max_turns, args.budget, tools, args.trace), args.prompt.read_text(),
@@ -196,11 +200,15 @@ def main(argv: list[str]) -> int:
     args.result_out.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"turns: {summary['num_turns']}, cost: ${summary['total_cost_usd']:.2f}, ok: {summary['ok']}"
           f"{'; ' + one_line(summary['stopped']) if summary['stopped'] else ''}")
+    if summary["usage"]:
+        print(usage.line(summary["usage"]))
     if args.github_output:
         with args.github_output.open("a") as output:
             output.write(f"ok={'true' if summary['ok'] else 'false'}\n")
             output.write(f"cost={summary['total_cost_usd']:.4f}\n")
             output.write(f"reason={one_line(summary['stopped'])}\n")
+            if summary["usage"]:
+                output.write(f"usage={usage.compact(summary['usage'])}\n")
     return 0 if summary["ok"] else 1
 
 

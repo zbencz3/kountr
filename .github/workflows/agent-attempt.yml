@@ -54,6 +54,9 @@ on:
         value: ${{ jobs.agent.outputs.ok }}
       cost:
         value: ${{ jobs.agent.outputs.cost }}
+      usage:
+        description: Tokens, cache reads and writes, model time and what caching saved, as numbers-only JSON
+        value: ${{ jobs.agent.outputs.usage }}
       reason:
         value: ${{ jobs.check.outputs.reason || jobs.agent.outputs.reason }}
       patch_sha256:
@@ -91,6 +94,7 @@ jobs:
     outputs:
       ok: ${{ steps.run.outputs.ok }}
       cost: ${{ steps.run.outputs.cost }}
+      usage: ${{ steps.run.outputs.usage }}
       reason: ${{ steps.run.outputs.reason || steps.patch.outputs.reason }}
       patch_sha256: ${{ steps.patch.outputs.sha256 }}
     steps:
