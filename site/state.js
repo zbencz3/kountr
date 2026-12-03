@@ -431,16 +431,27 @@ export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
 }
 
 /**
- * What the details panel says to do for a step: "Your move now" when one of the owner's steps is where things
- * stand, "What happens now" when the pipeline is working there, and the general instruction otherwise.
- * `current` is the step's entry on the canvas (or undefined); `node` carries the step's `next` text.
+ * What the details panel says to do for a step. "Needs you" when the step failed for what is being followed;
+ * "What happens now" while the pipeline is working there (on one of the owner's steps too: a release building
+ * or Gate A freezing is not a moment to act); "Your move now" only when one of the owner's steps is waiting
+ * for them; otherwise the general instruction. `current` is the step's entry on the canvas (or undefined).
  */
 export function nextStep(node, current) {
-  const yours = OWNER_STEPS.includes(node.id);
-  const here = Boolean(current) && !current.behind && !current.ahead
-    && (current.current === true || current.state === "waiting" || current.state === "running");
+  const owners = OWNER_STEPS.includes(node.id);
   const arrives = ["release", "gateB", "external"].includes(node.id) ? "a release" : "an issue";
-  const title = here ? (yours ? "Your move now" : "What happens now") : `When ${arrives} gets here`;
+  const state = current?.state;
+  const here = Boolean(current) && !current.behind && !current.ahead
+    && (current.current === true || state === "waiting" || state === "running" || state === "failed");
   const url = here && current.url ? current.url : null;
-  return { title, yours, here, text: node.next, url, linkLabel: yours ? "Open it on GitHub" : "Follow it on GitHub" };
+  if (!here) return { title: `When ${arrives} gets here`, yours: owners, here, text: node.next, url, linkLabel: "Open it on GitHub" };
+  if (state === "failed") {
+    return { title: "Needs you", yours: true, here, url, linkLabel: "Open it on GitHub",
+      text: "This step failed. Open it on GitHub to see why: the issue or the run says what happened and what is next." };
+  }
+  if (state === "running") {
+    return { title: "What happens now", yours: false, here, url, linkLabel: "Follow it on GitHub",
+      text: owners ? "The pipeline is working on this step. Nothing to do until it finishes." : node.next };
+  }
+  if (owners) return { title: "Your move now", yours: true, here, text: node.next, url, linkLabel: "Open it on GitHub" };
+  return { title: "What happens now", yours: false, here, text: node.next, url, linkLabel: "Follow it on GitHub" };
 }
