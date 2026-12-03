@@ -1,0 +1,94 @@
+name: Revise after review
+
+# When the owner reviews one of the agent's pull requests and chooses "Request changes", the agent revises
+# that pull request. This workflow only records the request; the agent's work happens in "Gate A and agent
+# run", through the same queue as every approval.
+#
+# Who holds what:
+#   request  permission to comment and label on issues, and to start the agent workflow. No model, no
+#            secret. It reads the owner's review (data, never run), freezes it as a hash-checked comment on
+#            the issue, and starts the agent workflow for the issue. The agent later works from that
+#            comment only.
+#
+# A change gets at most two revisions; after that it is handed to a person. Reviews by anyone but the
+# owner, on any branch but the agent's own in this repository, do nothing.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+concurrency:
+  group: revise-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  request:
+    name: Record the requested changes and queue a revision
+    if: >-
+      vars.AGENT_ENABLED == 'true' &&
+      github.event.review.state == 'changes_requested' &&
+      github.event.review.user.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'agent/issue-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+      REVIEW_ID: ${{ github.event.review.id }}
+      REVIEWER: ${{ github.event.review.user.login }}
+      REVIEW_BODY: ${{ github.event.review.body }}
+    steps:
+      # The scripts come from main as it was when the pull request was opened, not from the pull request.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Freeze the review on the issue
+        id: freeze
+        run: |
+          set -o pipefail
+          # The issue number is read from the branch name, which the pipeline itself built from it.
+          if ! [[ "$HEAD_REF" =~ ^agent/issue-([1-9][0-9]{0,8})$ ]]; then echo "::error::not an agent branch"; exit 1; fi
+          issue="${BASH_REMATCH[1]}"
+          if ! [[ "$PR" =~ ^[1-9][0-9]{0,8}$ && "$REVIEW_ID" =~ ^[1-9][0-9]{0,18}$ ]]; then echo "::error::unexpected numbers"; exit 1; fi
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+          printf '%s' "$REVIEW_BODY" > "$RUNNER_TEMP/body.txt"
+          gh api "repos/$REPO/pulls/$PR/reviews/$REVIEW_ID/comments" --paginate --slurp | jq 'add // []' > "$RUNNER_TEMP/inline.json"
+          gh api "repos/$REPO/issues/$issue/comments" --paginate --slurp | jq 'add // []' > "$RUNNER_TEMP/comments.json"
+          python3 -I scripts/pipeline/revision.py request --issue "$issue" --pull "$PR" --reviewer "$REVIEWER" \
+            --body "$RUNNER_TEMP/body.txt" --inline "$RUNNER_TEMP/inline.json" --comments "$RUNNER_TEMP/comments.json" \
+            --comment-out "$RUNNER_TEMP/comment.md" --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Queue the revision
+        if: steps.freeze.outputs.action == 'revise'
+        env:
+          ISSUE: ${{ steps.freeze.outputs.issue }}
+        run: |
+          gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+          # agent:revise tells the agent run to work from the frozen review; agent:queued puts it in line.
+          gh api -X POST "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=agent:revise" -f "labels[]=agent:queued" > /dev/null
+          # That run checks for itself that the owner approved the issue, and waits its turn in the queue.
+          gh workflow run gate-a.yml --repo "$REPO" --ref main -f issue="$ISSUE"
+
+      - name: Say why nothing was queued
+        if: steps.freeze.outputs.action == 'empty' || steps.freeze.outputs.action == 'limit'
+        env:
+          ISSUE: ${{ steps.freeze.outputs.issue }}
+          ACTION: ${{ steps.freeze.outputs.action }}
+        run: |
+          if [ "$ACTION" = "limit" ]; then
+            gh pr comment "$PR" --repo "$REPO" --body "This change was already revised twice, so the agent will not revise it again. It is handed to a person (\`needs-human\` on the issue)."
+            gh issue edit "$ISSUE" --repo "$REPO" --add-label "needs-human"
+          else
+            gh pr comment "$PR" --repo "$REPO" --body "Changes were requested, but the review has no text the agent could act on. Write what should change (in the review or as line comments) and request changes again."
+          fi

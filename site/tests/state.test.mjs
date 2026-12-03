@@ -575,3 +575,11 @@ test("a change that is being made again shows as queued, not as waiting for revi
   // Once the new run has finished and the label is off, it is a pull request to review again.
   assert.equal(findFocus({ runs: [], agentJobs: [], issues: [numbered(37, "Chart text", "agent:pr-open")] }).node, "merge");
 });
+
+test("a revision after the owner's review waits in the queue and says so", () => {
+  const issues = [numbered(36, "Haptics", "agent:pr-open", "agent:queued", "agent:revise")];
+  const [row] = inFlight({ runs: [], agentJobs: [], issues });
+  assert.deepEqual([row.node, row.short, row.detail], ["plan", "next in the queue", "revision after your review; next in the queue for the agent"]);
+  const [plain] = inFlight({ runs: [], agentJobs: [], issues: [numbered(37, "Text", "agent:queued")] });
+  assert.equal(plain.detail, "approved; next in the queue for the agent");
+});

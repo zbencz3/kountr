@@ -223,9 +223,11 @@ export function inFlight({ runs, agentJobs, issues, pulls }) {
       // The issue being worked on is still in the queue, at its front; if the run's issue is unknown, count it too.
       const ahead = queue.indexOf(item.number) + (working && !queue.includes(working.issue) ? 1 : 0);
       // It waits in front of the agent's first step, so nothing after Gate A is shown as done.
+      // A revision after the owner asked for changes waits in the same queue.
+      const what = names.includes("agent:revise") ? "revision after your review" : "approved";
       rows.push({ issue: item.number, title: item.title ?? "", node: "plan", state: "waiting",
         short: ahead > 0 ? `queued, ${ahead} ahead` : "next in the queue",
-        detail: ahead > 0 ? `approved; queued for the agent, ${ahead} ahead of it` : "approved; next in the queue for the agent", url: item.html_url });
+        detail: ahead > 0 ? `${what}; queued for the agent, ${ahead} ahead of it` : `${what}; next in the queue for the agent`, url: item.html_url });
     } else if (atGateA(item)) rows.push(gateRow(item));
   }
   return rows.sort((a, b) => (a.issue ?? 0) - (b.issue ?? 0));

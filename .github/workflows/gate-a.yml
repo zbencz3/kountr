@@ -57,6 +57,7 @@ jobs:
       sha256: ${{ steps.freeze.outputs.sha256 }}
       issue: ${{ steps.who.outputs.issue }}
       plan: ${{ steps.freeze.outputs.plan }}
+      revision: ${{ steps.freeze.outputs.revision }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -103,6 +104,13 @@ jobs:
             # A manual re-run works on the approval that already exists; it does not take a new one.
             python3 -I scripts/pipeline/task.py --comments "$RUNNER_TEMP/comments.json" --task-out "$RUNNER_TEMP/task.json"
             sha="$(jq -r '.sha256' "$RUNNER_TEMP/task.json")"
+            # A revision after the owner asked for changes: work from the newest frozen review (revise.yml).
+            if [[ ",$(gh api "repos/$REPO/issues/$ISSUE" --jq '[.labels[].name] | join(",")')," == *",agent:revise,"* ]]; then
+              python3 -I scripts/pipeline/revision.py check --comments "$RUNNER_TEMP/comments.json" --github-output "$RUNNER_TEMP/revision.txt"
+              revision="$(sed -n 's/^sha256=//p' "$RUNNER_TEMP/revision.txt")"
+              if ! [[ "$revision" =~ ^[0-9a-f]{64}$ ]]; then echo "::error::no usable revision request"; exit 1; fi
+              echo "revision=$revision" >> "$GITHUB_OUTPUT"
+            fi
             # It joins the queue like any approval. If it is in the queue already, its place is kept.
             gh issue edit "$ISSUE" --repo "$REPO" --add-label "agent:queued"
           else
@@ -132,6 +140,7 @@ jobs:
           # Medium and large issues get a plan first. The size label was set by triage's code or by the owner.
           labels=",$(gh api "repos/$REPO/issues/$ISSUE" --jq '[.labels[].name] | join(",")'),"
           case "$labels" in
+            *",agent:revise,"*) echo "plan=false" >> "$GITHUB_OUTPUT" ;;  # a revision works from the review, not a new plan
             *",size:m,"*|*",size:l,"*) echo "plan=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "plan=false" >> "$GITHUB_OUTPUT" ;;
           esac
@@ -288,6 +297,7 @@ jobs:
       attempt: "1"
       budget: ${{ needs.plan.outputs.left || vars.AGENT_BUDGET_USD || '1.00' }}
       plan_sha256: ${{ needs.plan.outputs.sha256 }}
+      revision_sha256: ${{ needs.freeze.outputs.revision }}
     # Named, not inherited: the called workflow's agent job resolves these from its own environment.
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -328,6 +338,7 @@ jobs:
       budget: ${{ needs.budget.outputs.left }}
       previous_patch_sha256: ${{ needs.attempt1.outputs.patch_sha256 }}
       plan_sha256: ${{ needs.plan.outputs.sha256 }}
+      revision_sha256: ${{ needs.freeze.outputs.revision }}
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -526,6 +537,7 @@ jobs:
       ISSUE: ${{ needs.freeze.outputs.issue }}
       SNAPSHOT_SHA256: ${{ needs.freeze.outputs.sha256 }}
       PUBLISHED: ${{ needs.publish.outputs.published }}
+      REVISION: ${{ needs.freeze.outputs.revision }}
       PUSHED: ${{ needs.publish.outputs.pushed }}
       PUBLISH_RESULT: ${{ needs.publish.result }}
       PUBLISH_REASON: ${{ needs.publish.outputs.reason }}
@@ -575,7 +587,9 @@ jobs:
             pr="$(gh pr list --repo "$REPO" --head "agent/issue-$ISSUE" --state open --json number --jq '.[0].number // empty')"
             where="on the branch \`agent/issue-$ISSUE\`"
             if [[ "$pr" =~ ^[0-9]+$ ]]; then where="#$pr"; fi
-            printf '%s\n' '<!-- kountr:agent-run -->' '### The agent opened a pull request' '' \
+            heading='### The agent opened a pull request'
+            if [ -n "$REVISION" ]; then heading='### The agent revised the pull request after your review'; fi
+            printf '%s\n' '<!-- kountr:agent-run -->' "$heading" '' \
               "The change for this issue is in $where. It passed the build and the tests; a person reviews and merges it." '' \
               "[The run]($RUN_URL). [Live pipeline status](https://zbencz3.github.io/kountr/)." > "$RUNNER_TEMP/comment.md"
             python3 -I "$GITHUB_WORKSPACE/scripts/pipeline/upsert_comment.py" --repo "$REPO" --issue "$ISSUE" \
@@ -611,6 +625,7 @@ jobs:
         run: |
           # Again here, in case the step above stopped before it took this issue out of the queue.
           gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:queued" > /dev/null 2>&1 || true
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/agent:revise" > /dev/null 2>&1 || true
           python3 -I "$GITHUB_WORKSPACE/scripts/pipeline/agent_queue.py" next --repo "$REPO" --skip "$ISSUE" \
             --github-output "$GITHUB_OUTPUT"
 

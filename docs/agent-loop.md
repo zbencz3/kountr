@@ -149,6 +149,14 @@ How a run goes:
 8. **When the issue closes**, a small workflow (`tidy.yml`) takes off the labels that tracked its progress
    (`ready-for-gate`, `agent:go`, `agent:pr-open`, `needs-human` and the like). The labels that describe it stay.
 
+**When the owner asks for changes.** Reviewing an agent pull request with "Request changes" (with the
+review text or line comments saying what to change) sends it back to the agent. `revise.yml` freezes the
+review as a hash-checked comment on the issue, labels the issue `agent:revise` and `agent:queued`, and starts
+the agent workflow, which waits its turn in the queue. The agent starts from the version that was reviewed,
+gets the frozen review fenced as data, and the same pull request is updated; CI and the review agent run
+again. A change gets at most two revisions, then it is handed to a person. Reviews by anyone but the owner
+do nothing.
+
 **When main overtakes a pull request.** Several agent changes can wait for a merge at once. The usual
 cause of a conflict between them is gone: every change used to add its entry at the top of one file,
 `WhatsNew.json`, and now adds its own file in `Kount/Resources/WhatsNew/`. Two changes can still touch the
