@@ -178,6 +178,13 @@ class CommentTests(unittest.TestCase):
         small = triage.validate(GOOD)
         self.assertNotIn("spec:go", triage.comment(small, triage.decide(ISSUE, small), self.USAGE))
 
+    def test_a_task_from_a_breakdown_is_not_offered_a_breakdown_of_its_own(self):
+        task = triage.validate({**GOOD, "type": "feature", "size": "m"})
+        issue = {**ISSUE, "labels": ["type:feature", "from-spec"]}
+        decision = triage.decide(issue, task)
+        self.assertTrue(decision["from_spec"])
+        self.assertNotIn("spec:go", triage.comment(task, decision, self.USAGE))
+
     def test_questions_are_listed_for_the_reporter(self):
         checked = triage.validate({**GOOD, "ready": False, "questions": ["Which screen?", "What should it say?"]})
         text = triage.comment(checked, triage.decide(ISSUE, checked), self.USAGE)

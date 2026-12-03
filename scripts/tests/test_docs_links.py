@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTS = [ROOT / "README.md", ROOT / "CLAUDE.md", *sorted((ROOT / "docs").rglob("*.md"))]
 # [text](target) with a relative target; external links, mail and in-page anchors are not files.
-LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
 def relative_links(document: Path) -> list[str]:
@@ -25,9 +25,12 @@ class LinkTests(unittest.TestCase):
         broken = []
         for document in DOCUMENTS:
             for target in relative_links(document):
-                if target.startswith("../../"):  # GitHub-relative (issues, pulls), not a file
+                resolved = (document.parent / target).resolve()
+                # GitHub's own pages linked relatively from the README (../../issues/new/choose) are not files;
+                # anything else that points outside the repository, or at nothing, is broken.
+                if document.parent == ROOT and re.match(r"\.\./\.\./(issues|pulls|actions|discussions|releases)\b", target):
                     continue
-                if not (document.parent / target).resolve().exists():
+                if ROOT not in resolved.parents and resolved != ROOT or not resolved.exists():
                     broken.append(f"{document.relative_to(ROOT)} -> {target}")
         self.assertEqual(broken, [])
 
