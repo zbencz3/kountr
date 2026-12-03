@@ -38,6 +38,8 @@ owned by a personal account; `project` gives no access to any repository.)
 
 ## Start a bigger feature
 
+The full walk-through, with tips and what to do when something goes wrong: [features.md](features.md).
+
 1. Open it with the **Feature request** form and wait for triage.
 2. Add the label **`spec:go`**. A few minutes later the issue has a comment with up to six proposed tasks,
    in order. Nothing is created yet.

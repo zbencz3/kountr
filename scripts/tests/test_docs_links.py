@@ -35,6 +35,23 @@ class LinkTests(unittest.TestCase):
         self.assertTrue({"README.md", "docs/safety-model.md", "docs/n8n-gates.md", "docs/adr/README.md"} <= names)
 
 
+class FeatureGuideTests(unittest.TestCase):
+    def test_the_feature_form_points_at_the_guide_and_its_hint_names_no_protected_area(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "scripts" / "pipeline"))
+        import triage
+        form = (ROOT / ".github" / "ISSUE_TEMPLATE" / "feature.yml").read_text()
+        link = "https://github.com/zbencz3/kountr/blob/main/docs/features.md"
+        self.assertIn(link, form)
+        self.assertTrue((ROOT / "docs" / "features.md").exists())
+        hint = form.split("value: |", 1)[1].split("  - type:", 1)[0]
+        self.assertEqual(triage.protected_matches({"title": "", "body": hint}), [])
+
+    def test_the_guide_is_reachable_from_the_readme_and_the_operating_guide(self):
+        self.assertIn("(docs/features.md)", (ROOT / "README.md").read_text())
+        self.assertIn("(features.md)", (ROOT / "docs" / "operating.md").read_text())
+
+
 class AdrIndexTests(unittest.TestCase):
     FOLDER = ROOT / "docs" / "adr"
 

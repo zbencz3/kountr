@@ -3,6 +3,13 @@ description: Suggest something new, or a change to how something works.
 title: "Feature: "
 labels: ["type:feature"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        After you submit: triage labels the request in about a minute. A small, one-screen request can be
+        approved for the agent directly. For anything with several parts, the owner adds `spec:go` and the
+        pipeline proposes up to six tasks to approve one by one.
+        The whole procedure: [Building a feature](https://github.com/zbencz3/kountr/blob/main/docs/features.md).
   - type: textarea
     id: story
     attributes:
