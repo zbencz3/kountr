@@ -152,7 +152,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Numbers and label names only (the query asks for nothing else). Tell the owner once per waiting gate.\nconst form = 'http://localhost:5678/form/kountr-gates';\nconst runs = $('Run numbers only').first().json.runs || [];\nconst nodes = ((($input.first().json.data || {}).repository || {}).issues || {}).nodes || [];\nconst issues = nodes\n  .filter(issue => Number.isInteger(issue.number))\n  .filter(issue => !(issue.labels.nodes || []).some(label => label.name === 'agent:go'))\n  .map(issue => issue.number);\nconst waiting = [\n  ...runs.map(run => ({ key: `B:${run}`, title: 'Kountr: Gate B is waiting', message: `Release run ${run} waits for you before external testers get it. Decide in n8n (gate B, number ${run}): ${form} or on GitHub.` })),\n  ...issues.map(issue => ({ key: `A:${issue}`, title: 'Kountr: Gate A is waiting', message: `Issue #${issue} is triaged and waits for you. Read it on GitHub (https://github.com/zbencz3/kountr/issues/${issue}), then decide in n8n (gate A, number ${issue}): ${form}` })),\n];\nconst memory = $getWorkflowStaticData('global');\nconst seen = new Set(memory.seen || []);\nconst fresh = waiting.filter(item => !seen.has(item.key));\nmemory.seen = waiting.map(item => item.key);\nreturn fresh.map(item => ({ json: item }));"
+        "jsCode": "// Numbers and label names only (the query asks for nothing else). Tell the owner once per waiting gate.\nconst form = 'http://localhost:5678/form/kountr-gates';\nconst runs = $('Run numbers only').first().json.runs || [];\nconst answer = $input.first().json;\n// A reply without data (an error, a rate limit) must not read as \"nothing waiting\": that would forget what was\n// pushed and push it all again later. Fail instead; the error workflow says what GitHub answered.\nif (!answer.data || !answer.data.repository || !answer.data.repository.issues) {\n  throw new Error(`GitHub answered the Gate A query without data: ${JSON.stringify(answer.errors || answer)}`);\n}\nconst nodes = answer.data.repository.issues.nodes || [];\nconst issues = nodes\n  .filter(issue => Number.isInteger(issue.number))\n  .filter(issue => !(issue.labels.nodes || []).some(label => label.name === 'agent:go'))\n  .map(issue => issue.number);\nconst waiting = [\n  ...runs.map(run => ({ key: `B:${run}`, title: 'Kountr: Gate B is waiting', message: `Release run ${run} waits for you before external testers get it. Decide in n8n (gate B, number ${run}, code ${$env.GATE_CODE}): ${form} or on GitHub.` })),\n  ...issues.map(issue => ({ key: `A:${issue}`, title: 'Kountr: Gate A is waiting', message: `Issue #${issue} is triaged and waits for you. Read it on GitHub (https://github.com/zbencz3/kountr/issues/${issue}), then decide in n8n (gate A, number ${issue}, code ${$env.GATE_CODE}): ${form}` })),\n];\nconst memory = $getWorkflowStaticData('global');\nconst seen = new Set(memory.seen || []);\nconst fresh = waiting.filter(item => !seen.has(item.key));\nmemory.seen = waiting.map(item => item.key);\nreturn fresh.map(item => ({ json: item }));"
       },
       "id": "a1000000-0000-4000-8000-000000000007",
       "name": "New since last look",
@@ -264,7 +264,8 @@
   "settings": {
     "executionOrder": "v1",
     "saveDataSuccessExecution": "none",
-    "saveDataErrorExecution": "all"
+    "saveDataErrorExecution": "none",
+    "errorWorkflow": "KountrGatesError"
   },
   "pinData": {},
   "id": "KountrGatesWatch"
