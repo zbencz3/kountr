@@ -57,6 +57,13 @@ class LineTests(unittest.TestCase):
                       a2_result="cancelled", a2_cost="0.04", published="false", pull="", plan_cost="0.01")
         self.assertEqual((line["attempts"], line["first_pass"], line["reason"], line["cost_usd"]), (2, False, "check-did-not-finish", 0.18))
 
+    def test_an_attempt_github_calls_abandoned_is_a_check_that_never_finished(self):
+        """Run 46953399423: the check job never got a machine, GitHub reported the attempt as "abandoned",
+        and the ledger step refused the value, so the run was never recorded."""
+        line = record(run="46953399423", issue="37", a1_result="abandoned", a1_passed="", published="", pull="")
+        self.assertEqual((line["outcome"], line["reason"], line["first_pass"]), ("no-pull-request", "check-did-not-finish", None))
+        self.assertEqual(record(a1_result="timed_out", a1_passed="", published="", pull="")["reason"], "other")
+
     def test_checks_passed_but_no_pull_request_is_a_setup_fault(self):
         """Run 46845120930: the App could not get a token."""
         line = record(published="false", pull="")
@@ -134,6 +141,9 @@ class WorkflowTests(unittest.TestCase):
     def test_every_run_that_had_its_turn_is_recorded_however_it_ended(self):
         self.assertIn("if: always() && needs.freeze.outputs.approved == 'true' && needs.turn.outputs.go == 'true'", self.RECORD)
         self.assertIn("python3 -I pipeline/scripts/pipeline/ledger.py", self.RECORD)
+
+    def test_a_ledger_hiccup_does_not_fail_the_agent_s_run(self):
+        self.assertIn("continue-on-error: true", self.RECORD)
 
     def test_the_job_with_a_write_token_handles_no_issue_or_pull_request_text(self):
         for text in ("github.event.issue", "github.event.pull_request", "title", "body", "comments"):
