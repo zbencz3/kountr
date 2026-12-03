@@ -148,3 +148,34 @@ class TidyTests(unittest.TestCase):
         self.assertIn("https://zbencz3.github.io/kountr/", self.TEXT)
         # The labels are read before they are removed: the value is fixed when the job starts.
         self.assertLess(self.TEXT.index("AGENT_CHANGE_MERGED:"), self.TEXT.index("for label in"))
+
+
+class RerunTests(unittest.TestCase):
+    """A macOS job that GitHub cancels after fifteen minutes in the queue is run again, not blamed on the change."""
+
+    TEXT = (WORKFLOWS / "rerun.yml").read_text()
+
+    def test_only_a_failed_run_is_retried_and_at_most_twice(self):
+        self.assertIn("if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3", self.TEXT)
+        # A run cancelled as a whole was replaced by a newer push: retrying it would cancel the newer one.
+        self.assertNotIn("conclusion == 'cancelled' ||", self.TEXT)
+
+    def test_a_job_counts_only_if_it_waited_long_and_ran_no_step(self):
+        self.assertIn('select(.conclusion == "cancelled" and ((.steps // []) | length) == 0)', self.TEXT)
+        self.assertIn(">= 600)", self.TEXT)
+        self.assertIn('gh run rerun "$RUN_ID" --repo "$REPO" --failed', self.TEXT)
+        self.assertLess(self.TEXT.index('if [ "$never" = "0" ]'), self.TEXT.index("gh run rerun"))
+
+    def test_it_holds_one_permission_and_uses_only_the_run_s_number(self):
+        self.assertIn("permissions: {}", self.TEXT)
+        self.assertEqual(self.TEXT.count("actions: write"), 1)
+        self.assertNotIn("checkout", self.TEXT.split("jobs:")[1])
+        self.assertNotIn("secrets.", self.TEXT)
+        for field in ("head_branch", "display_title", "head_commit", "pull_requests"):
+            self.assertNotIn(field, self.TEXT)
+        self.assertIn('[[ "$RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]', self.TEXT)
+
+    def test_it_watches_the_workflows_that_use_macos_runners(self):
+        for name, file in (("CI", "ci.yml"), ("Gate A and agent run", "gate-a.yml")):
+            self.assertIn(f'"{name}"', self.TEXT)
+            self.assertTrue((WORKFLOWS / file).read_text().startswith(f"name: {name}\n"))
