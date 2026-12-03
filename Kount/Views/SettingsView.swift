@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(PurchaseManager.self) private var purchaseManager
     let viewModel: EventListViewModel?
 
+    @AppStorage(Haptics.enabledKey) private var hapticsEnabled = true
     @State private var showExportSheet = false
     @State private var showPaywall = false
     @State private var exportURL: URL?
@@ -21,6 +22,7 @@ struct SettingsView: View {
                     VStack(spacing: 16) {
                         proSection
                         privacySection
+                        feedbackSection
                         dataSection
                         aboutSection
                     }
@@ -177,6 +179,37 @@ struct SettingsView: View {
     private func privacyHint(available: Bool) -> String {
         if !available { return "Not available on this device" }
         return purchaseManager.isPro ? "Lock the app when backgrounded" : "Unlock with Pro to secure sensitive counters"
+    }
+
+    // MARK: - Feedback
+
+    private var feedbackSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("FEEDBACK")
+                .font(KountFonts.metadata)
+                .foregroundStyle(KountColors.textSecondary)
+
+            HStack {
+                Image(systemName: "iphone.radiowaves.left.and.right")
+                    .foregroundStyle(KountColors.accentGreen)
+                    .frame(width: 24)
+                Text("Haptics")
+                    .font(KountFonts.body)
+                    .foregroundStyle(KountColors.textPrimary)
+                Spacer()
+                Toggle("Haptics", isOn: $hapticsEnabled)
+                    .tint(KountColors.accentGreen)
+                    .labelsHidden()
+                    .accessibilityIdentifier("hapticsToggle")
+            }
+            .padding(16)
+            .background(KountColors.cardBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(KountColors.cardBorder, lineWidth: 0.5)
+            )
+        }
     }
 
     // MARK: - Data

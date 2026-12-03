@@ -25,6 +25,7 @@
 		3EDA8FE76E738CB4040A9949 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79B1F90C96C326EDAC1EEFF8 /* TestSupport.swift */; };
 		419AAF7E851EB5F7BF47B664 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FD613ED2F934DDAEEB3377 /* WhatsNewView.swift */; };
 		4ECF623AC5EB900B0BFA3DA4 /* ColorPickerGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA50DD4D27E229F3473A7A08 /* ColorPickerGrid.swift */; };
+		53F930E40D498C4AB3529236 /* HapticsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52087CEA9FA20F5C5C0C38A9 /* HapticsTests.swift */; };
 		551D390C794A0301665E65EB /* SharedModelContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B52BF8DBD72BF8E79D6D3B4D /* SharedModelContainer.swift */; };
 		554B2C155E499FB7ADA2B6C5 /* Occurrence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0822E35F3B0D9ACD1F76EF /* Occurrence.swift */; };
 		564FDBAEAF8083BF1C19C292 /* CSVServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */; };
@@ -74,7 +75,9 @@
 		E13B94B2C2B03E3F2A600515 /* WhatsNewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1259D208096BDBC687086475 /* WhatsNewTests.swift */; };
 		E3A91760D6D604C9083B9C21 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D9E772CBD54748CFC2A64B33 /* Assets.xcassets */; };
 		E3D37474D549625C6B06B45B /* WidgetEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C32DC4DE3DA9CD7B57EF60EA /* WidgetEvent.swift */; };
+		E3F421AB7933567434A0341A /* 2026-12-03-issue-36.json in Resources */ = {isa = PBXBuildFile; fileRef = BC6008B33CC90047C765091B /* 2026-12-03-issue-36.json */; };
 		E43788654F37A4EFB1985D54 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 21D436E50DEF05870594F0E8 /* Assets.xcassets */; };
+		E4A296170033FBF07D681565 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E6E698E41F1DF67B14C9BD5 /* Haptics.swift */; };
 		E5A45E74DCDC29FBBA65C83E /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6EC585E9919E27421219441B /* OnboardingView.swift */; };
 		EF0068DBE0592AA5C81094FB /* ActivityShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07CE21D319D973A6F284213 /* ActivityShareSheet.swift */; };
 		F1D7552B18CA9515E571C96C /* KountFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 241FEE6BBD0BF4969347F03A /* KountFonts.swift */; };
@@ -137,6 +140,7 @@
 		241FEE6BBD0BF4969347F03A /* KountFonts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountFonts.swift; sourceTree = "<group>"; };
 		253CB6BDDAC9899EFE5D3441 /* ModelAndUtilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelAndUtilityTests.swift; sourceTree = "<group>"; };
 		280148B0FB1F450E66A916A6 /* WhatsNew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNew.swift; sourceTree = "<group>"; };
+		2E6E698E41F1DF67B14C9BD5 /* Haptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptics.swift; sourceTree = "<group>"; };
 		30156E481A393559004FC37D /* 2026-12-02-issue-35.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "2026-12-02-issue-35.json"; sourceTree = "<group>"; };
 		30B30C6B98D2AF23280340E2 /* KountUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountUITests.swift; sourceTree = "<group>"; };
 		35FD613ED2F934DDAEEB3377 /* WhatsNewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewView.swift; sourceTree = "<group>"; };
@@ -151,6 +155,7 @@
 		4EFF70E3C5E807C963045783 /* CSVService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVService.swift; sourceTree = "<group>"; };
 		4F0B678912ABD8BE5BA1BB8C /* KountWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = KountWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		50049040EF86795878E3F332 /* CounterButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CounterButton.swift; sourceTree = "<group>"; };
+		52087CEA9FA20F5C5C0C38A9 /* HapticsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsTests.swift; sourceTree = "<group>"; };
 		63710A7FA5E5E2CEFB8CA168 /* PurchaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PurchaseManager.swift; sourceTree = "<group>"; };
 		6D0F9FE266C25F12D9663352 /* Constants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Constants.swift; sourceTree = "<group>"; };
 		6EC585E9919E27421219441B /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -178,6 +183,7 @@
 		B6B099C23F94C52394AB7285 /* TrackedEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackedEvent.swift; sourceTree = "<group>"; };
 		B95638C5848348504D381C90 /* KountWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountWidget.swift; sourceTree = "<group>"; };
 		BB67DF8DB7562188670A96ED /* 2026-12-01-release-pipeline.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "2026-12-01-release-pipeline.json"; sourceTree = "<group>"; };
+		BC6008B33CC90047C765091B /* 2026-12-03-issue-36.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "2026-12-03-issue-36.json"; sourceTree = "<group>"; };
 		BD6F19F3D838D0E95B891D39 /* CSVServiceEdgeCaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVServiceEdgeCaseTests.swift; sourceTree = "<group>"; };
 		C32DC4DE3DA9CD7B57EF60EA /* WidgetEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetEvent.swift; sourceTree = "<group>"; };
 		C9FF406DCAEAEC45E4F540A3 /* KountTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KountTests.swift; sourceTree = "<group>"; };
@@ -229,6 +235,7 @@
 				3FB563BD8E85A35BE2FC0545 /* CSVServiceTests.swift */,
 				3E16E4A1DD72436292C087FF /* EventDetailViewModelTests.swift */,
 				D21CD27D7CDE1088D7807C34 /* EventListViewModelTests.swift */,
+				52087CEA9FA20F5C5C0C38A9 /* HapticsTests.swift */,
 				209AA5A64D5D42C681B06741 /* KountrTest.storekit */,
 				C9FF406DCAEAEC45E4F540A3 /* KountTests.swift */,
 				253CB6BDDAC9899EFE5D3441 /* ModelAndUtilityTests.swift */,
@@ -266,6 +273,7 @@
 				1B177BD58D960FECC79F9758 /* 2026-12-01-whats-new.json */,
 				D27CE9A58679D620F696C81B /* 2026-12-02-issue-17.json */,
 				30156E481A393559004FC37D /* 2026-12-02-issue-35.json */,
+				BC6008B33CC90047C765091B /* 2026-12-03-issue-36.json */,
 			);
 			path = WhatsNew;
 			sourceTree = "<group>";
@@ -378,6 +386,7 @@
 			isa = PBXGroup;
 			children = (
 				6D0F9FE266C25F12D9663352 /* Constants.swift */,
+				2E6E698E41F1DF67B14C9BD5 /* Haptics.swift */,
 				A3DCC15F0226FB9DCAC178BC /* ProGate.swift */,
 				280148B0FB1F450E66A916A6 /* WhatsNew.swift */,
 			);
@@ -571,6 +580,7 @@
 				D52B11FE882CCC51D0FA066E /* 2026-12-01-whats-new.json in Resources */,
 				02E6106524D4E33CF99114E1 /* 2026-12-02-issue-17.json in Resources */,
 				95E8C4C2DDD245C07C352906 /* 2026-12-02-issue-35.json in Resources */,
+				E3F421AB7933567434A0341A /* 2026-12-03-issue-36.json in Resources */,
 				E3A91760D6D604C9083B9C21 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -603,6 +613,7 @@
 				564FDBAEAF8083BF1C19C292 /* CSVServiceTests.swift in Sources */,
 				9C5ED834DB5D22350BEDC4C5 /* EventDetailViewModelTests.swift in Sources */,
 				843738AE3FCE183ED8FF776A /* EventListViewModelTests.swift in Sources */,
+				53F930E40D498C4AB3529236 /* HapticsTests.swift in Sources */,
 				A7F8AE8660F1F2D954329BE5 /* KountTests.swift in Sources */,
 				6D852C778FCB3F90A842C6EC /* ModelAndUtilityTests.swift in Sources */,
 				DD2A4C23B9514704E2090210 /* PurchaseManagerTests.swift in Sources */,
@@ -635,6 +646,7 @@
 				239BD73134BA75136E7EF18D /* EventListViewModel.swift in Sources */,
 				CEBBC1FC4AF73380B9E880D4 /* EventRow.swift in Sources */,
 				5CEB27014F27EC2D790DFAF9 /* EventStore.swift in Sources */,
+				E4A296170033FBF07D681565 /* Haptics.swift in Sources */,
 				D9F1E077F33F26638A688C15 /* IconPicker.swift in Sources */,
 				CA683AD7D4C0D38BC60F9297 /* KountApp.swift in Sources */,
 				CB89A6D931C416C16DB3E294 /* KountColors.swift in Sources */,

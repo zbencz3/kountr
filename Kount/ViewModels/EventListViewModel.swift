@@ -13,8 +13,11 @@ final class EventListViewModel {
     private(set) var occurrenceCounts: [UUID: Int] = [:]
     private(set) var lastOccurrenceByEvent: [UUID: Date] = [:]
 
-    init(modelContext: ModelContext) {
+    private let haptics: Haptics
+
+    init(modelContext: ModelContext, haptics: Haptics = Haptics()) {
         self.modelContext = modelContext
+        self.haptics = haptics
         self.store = EventStore(modelContext: modelContext)
         loadEvents()
     }
@@ -58,7 +61,7 @@ final class EventListViewModel {
 
     func increment(_ event: TrackedEvent) {
         store.addOccurrence(to: event)
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        haptics.impact(.medium)
         WidgetCenter.shared.reloadAllTimelines()
         LiveActivityManager.shared.update(for: event)
         loadEvents()
@@ -66,7 +69,7 @@ final class EventListViewModel {
 
     func removeLastOccurrence(from event: TrackedEvent) {
         store.removeLastOccurrence(from: event)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        haptics.impact(.light)
         WidgetCenter.shared.reloadAllTimelines()
         LiveActivityManager.shared.update(for: event)
         loadEvents()
