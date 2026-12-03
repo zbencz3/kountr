@@ -7,6 +7,8 @@ name: Release
 #   build     signing certificate, profiles and the App Store Connect key. Reads only the checked-out
 #             code of main. It never sees pull request text, issue text or artifacts from other workflows.
 #   tag       permission to push a tag. No Apple credentials.
+#   released  permission to comment on and label issues. No Apple credentials. Tells each issue whose change
+#             is in the build, using only numbers GitHub gives (merge subjects, closing references).
 #   notes     the App Store Connect key. Sends the drafted notes as data; no model, no shell evaluation.
 #   external  the App Store Connect key, behind the approval on the testflight-external environment.
 #   notify    a Telegram bot token. It sends a fixed sentence, the tag and a link to this run.
@@ -50,6 +52,7 @@ jobs:
       build: ${{ steps.plan.outputs.build }}
       tag: ${{ steps.plan.outputs.tag }}
       sha: ${{ steps.plan.outputs.sha }}
+      previous_tag: ${{ steps.plan.outputs.previous_tag }}
       notes_b64: ${{ steps.plan.outputs.notes_b64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -301,6 +304,44 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "$VERSION (build $BUILD), uploaded to TestFlight" "$SHA"
           git push origin "$TAG"
+
+  released:
+    name: Tell the issues in this build
+    needs: [plan, tag]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      BUILD: ${{ needs.plan.outputs.build }}
+      SHA: ${{ needs.plan.outputs.sha }}
+      PREVIOUS: ${{ needs.plan.outputs.previous_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Comment on and label each issue whose change is in the build
+        run: |
+          set -o pipefail
+          if ! [[ "$BUILD" =~ ^[0-9]{8}$ ]]; then echo "::error::unexpected build number"; exit 1; fi
+          python3 -I scripts/release/released.py --repo . --since "$PREVIOUS" --until "$SHA" \
+            --owner "$OWNER" --name "${REPO#*/}" > "$RUNNER_TEMP/issues.txt"
+          while IFS= read -r issue; do
+            if ! [[ "$issue" =~ ^[1-9][0-9]{0,8}$ ]]; then continue; fi
+            printf '%s\n' '<!-- kountr:released -->' "### With testers in build $BUILD" '' \
+              "The change for this issue is in build $BUILD (\`$TAG\`), now with TestFlight's internal testers." '' \
+              '[Live pipeline status](https://zbencz3.github.io/kountr/)' > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$issue" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+            gh api -X POST "repos/$REPO/issues/$issue/labels" -f "labels[]=released" > /dev/null
+            echo "Issue #$issue: told it is in build $BUILD." >> "$GITHUB_STEP_SUMMARY"
+          done < "$RUNNER_TEMP/issues.txt"
 
   notes:
     name: Wait for processing and set the tester notes

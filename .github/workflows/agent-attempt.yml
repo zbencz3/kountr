@@ -176,7 +176,8 @@ jobs:
           # An unset secret arrives as an empty string; an empty key would shadow the other credential.
           if [ -z "$ANTHROPIC_API_KEY" ]; then unset ANTHROPIC_API_KEY; fi
           if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then unset CLAUDE_CODE_OAUTH_TOKEN; fi
-          python3 -I ../pipeline/scripts/pipeline/agent_run.py --prompt ../prompt.md --result-out ../handoff/result.json \
+          # --trace records which context files the agent read, for the pull request and the evals.
+          python3 -I ../pipeline/scripts/pipeline/agent_run.py --trace --prompt ../prompt.md --result-out ../handoff/result.json \
             --model "$AGENT_MODEL" --budget "$BUDGET" --timeout 1200 --github-output "$GITHUB_OUTPUT" || true
 
       - name: Collect the changes as a patch
