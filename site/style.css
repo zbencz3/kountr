@@ -282,3 +282,9 @@ footer p { max-width: 80ch; margin: 0; }
   *, *::before { animation: none !important; }
   .intro .node { opacity: 1; }
 }
+
+/* The privacy page: one readable column. */
+.policy { padding-bottom: 24px; }
+.policy > * { max-width: 72ch; }
+.policy h2 { margin: 32px 0 8px; font: 700 18px/1.3 var(--display); letter-spacing: 0.02em; }
+.policy p { margin: 0; color: var(--text); }
