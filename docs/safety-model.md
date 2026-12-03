@@ -62,10 +62,18 @@ again in CI on the agent's pull request with the script from `main`, not from th
 | Moment | Who | How |
 |---|---|---|
 | Work starts on an issue | the owner | the `agent:go` label (anyone else's label is removed) |
-| The change is accepted | the owner | merges the pull request; the agent cannot |
+| The change is accepted | the owner | approves and merges the pull request; the agent cannot (a GitHub rule, below) |
 | A build reaches testers | the owner | starts the release |
 | External testers get it | the owner | approves the `testflight-external` environment (Gate B) |
 | An issue mentions a protected area | the owner | triage hands it over (`needs-human`), whatever the model says |
+
+## The merge rule
+
+`main` takes changes only through pull requests with the required checks green (branch protection, admins
+included), and a repository ruleset ("main: an approval for every change", since 2026-12-03) requires one
+approving review, with stale approvals dismissed when new commits arrive. Only the repository admin role may
+bypass that approval, and only by merging a pull request. The agent's GitHub App is the author of its pull
+requests, so it can neither approve nor bypass: an agent change reaches `main` only through the owner.
 
 ## How untrusted text is handled
 
@@ -96,10 +104,6 @@ again in CI on the agent's pull request with the script from `main`, not from th
 
 ## Known gaps
 
-- **"The agent cannot merge" is not yet a GitHub rule.** `main` requires the checks but no approval, and
-  the agent's App token has write access. No workflow uses it to merge, but only design prevents it. The fix
-  is a ruleset requiring one approval with the owner allowed to bypass for his own pull requests; it is a
-  repository setting waiting for the owner.
 - **No network limits on the runners.** The agent's tools cannot reach the network, but the machine can.
   On macOS runners egress can only be audited, not blocked.
 - **One model key for triage, the agent and the review agent.** Separate keys with separate spend limits
