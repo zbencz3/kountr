@@ -1,0 +1,271 @@
+{
+  "name": "Kountr gates: watch",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/zbencz3/kountr/actions/variables/N8N_GATES",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Read the switch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The repository variable N8N_GATES is the kill switch: anything but \"on\" stops here.\nconst r = $input.first().json;\nconst on = r.statusCode === 200 && String((r.body || {}).value || '').trim() === 'on';\nreturn on ? [{ json: { on: true } }] : [];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Only when switched on",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/zbencz3/kountr/actions/workflows/release.yml/runs?status=waiting&per_page=10",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Releases waiting at Gate B",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep the run numbers and nothing else: no titles or commit messages travel further.\nconst runs = ($input.first().json.workflow_runs || [])\n  .filter(run => run.head_branch === 'main' && Number.isInteger(run.id))\n  .map(run => run.id);\nreturn [{ json: { runs } }];"
+      },
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Run numbers only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/graphql",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"query\": \"query { repository(owner: \\\"zbencz3\\\", name: \\\"kountr\\\") { issues(states: OPEN, labels: [\\\"ready-for-gate\\\"], first: 20) { nodes { number labels(first: 30) { nodes { name } } } } } }\"}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Issues waiting at Gate A",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Numbers and label names only (the query asks for nothing else). Tell the owner once per waiting gate.\nconst form = 'http://localhost:5678/form/kountr-gates';\nconst runs = $('Run numbers only').first().json.runs || [];\nconst nodes = ((($input.first().json.data || {}).repository || {}).issues || {}).nodes || [];\nconst issues = nodes\n  .filter(issue => Number.isInteger(issue.number))\n  .filter(issue => !(issue.labels.nodes || []).some(label => label.name === 'agent:go'))\n  .map(issue => issue.number);\nconst waiting = [\n  ...runs.map(run => ({ key: `B:${run}`, title: 'Kountr: Gate B is waiting', message: `Release run ${run} waits for you before external testers get it. Decide in n8n (gate B, number ${run}): ${form} or on GitHub.` })),\n  ...issues.map(issue => ({ key: `A:${issue}`, title: 'Kountr: Gate A is waiting', message: `Issue #${issue} is triaged and waits for you. Read it on GitHub (https://github.com/zbencz3/kountr/issues/${issue}), then decide in n8n (gate A, number ${issue}): ${form}` })),\n];\nconst memory = $getWorkflowStaticData('global');\nconst seen = new Set(memory.seen || []);\nconst fresh = waiting.filter(item => !seen.has(item.key));\nmemory.seen = waiting.map(item => item.key);\nreturn fresh.map(item => ({ json: item }));"
+      },
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "New since last look",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BZAP_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, message: $json.message }) }}",
+        "options": {}
+      },
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Push to the owner's phone",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every 2 minutes": {
+      "main": [
+        [
+          {
+            "node": "Read the switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the switch": {
+      "main": [
+        [
+          {
+            "node": "Only when switched on",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only when switched on": {
+      "main": [
+        [
+          {
+            "node": "Releases waiting at Gate B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Releases waiting at Gate B": {
+      "main": [
+        [
+          {
+            "node": "Run numbers only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run numbers only": {
+      "main": [
+        [
+          {
+            "node": "Issues waiting at Gate A",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issues waiting at Gate A": {
+      "main": [
+        [
+          {
+            "node": "New since last look",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New since last look": {
+      "main": [
+        [
+          {
+            "node": "Push to the owner's phone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "id": "KountrGatesWatch"
+}

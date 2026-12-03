@@ -1,0 +1,409 @@
+{
+  "name": "Kountr gates: decide",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Kountr gates",
+        "formDescription": "Approve or reject a gate that is waiting. The decision is made on GitHub with your token, so GitHub stays the record. Gate A: the issue number. Gate B: the release run number from the push.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Gate",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "A: start the agent on an issue"
+                  },
+                  {
+                    "option": "B: give a release to external testers"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Number",
+              "fieldType": "number",
+              "placeholder": "issue number (A) or release run number (B)",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Decision",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Approve"
+                  },
+                  {
+                    "option": "Reject"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "kountr-gates",
+          "appendAttribution": false
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000001",
+      "name": "Kountr gates form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "kountr-gates"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/repos/zbencz3/kountr/actions/variables/N8N_GATES",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000002",
+      "name": "Read the switch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://api.github.com/repos/zbencz3/kountr/actions/runs/' + Math.trunc(Number($('Kountr gates form').first().json.Number) || 0) + '/pending_deployments' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000003",
+      "name": "Pending deployments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/graphql",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'query($n: Int!) { repository(owner: \"zbencz3\", name: \"kountr\") { issue(number: $n) { state labels(first: 30) { nodes { name } } } } }', variables: { n: Math.min(Math.trunc(Number($('Kountr gates form').first().json.Number) || 0), 2147483647) } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000004",
+      "name": "Issue labels",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Decide only what the owner chose, and only when GitHub says that gate is really waiting.\n// Everything read here is a number, a state or a label name: no issue or commit text.\nconst form = $('Kountr gates form').first().json;\nconst gate = String(form.Gate || '');\nconst n = Number(form.Number);\nconst approve = form.Decision === 'Approve';\nconst repo = 'https://api.github.com/repos/zbencz3/kountr';\nconst stop = (title, message) => [{ json: { act: false, title, message } }];\n\nconst sw = $('Read the switch').first().json;\nif (!(sw.statusCode === 200 && String((sw.body || {}).value || '').trim() === 'on')) {\n  return stop('Switched off', `n8n gates are switched off: the repository variable N8N_GATES is not \"on\" (GitHub answered ${sw.statusCode}). Decide on GitHub instead.`);\n}\nif (!Number.isInteger(n) || n <= 0) return stop('Not a number', 'Give the issue number (gate A) or the release run number (gate B).');\n\nif (gate.startsWith('B')) {\n  const answer = $('Pending deployments').first().json;\n  const list = Array.isArray(answer.body) ? answer.body : [];\n  const waiting = list.find(item => item.environment && item.environment.name === 'testflight-external');\n  if (!waiting) return stop('Nothing waiting', `Release run ${n} is not waiting at Gate B (GitHub answered ${answer.statusCode}${answer.body && answer.body.message ? ': ' + answer.body.message : ''}).`);\n  if (!waiting.current_user_can_approve) return stop('Not allowed', `The token's user cannot approve the testflight-external environment for run ${n}.`);\n  return [{ json: { act: true, method: 'POST', url: `${repo}/actions/runs/${n}/pending_deployments`,\n    body: { environment_ids: [waiting.environment.id], state: approve ? 'approved' : 'rejected', comment: `${approve ? 'Approved' : 'Rejected'} in n8n (Kountr gates).` },\n    done: approve ? `Gate B approved for release run ${n}: the build goes to the Friends group (and Apple's beta review if needed).` : `Gate B rejected for release run ${n}: the build stays with internal testers.` } }];\n}\n\nif (gate.startsWith('A')) {\n  const answer = $('Issue labels').first().json;\n  const issue = (((answer.body || {}).data || {}).repository || {}).issue;\n  if (!issue) return stop('No such issue', `Issue #${n} was not found (GitHub answered ${answer.statusCode}).`);\n  const labels = (issue.labels.nodes || []).map(label => label.name);\n  if (issue.state !== 'OPEN' || !labels.includes('ready-for-gate') || labels.includes('agent:go')) {\n    return stop('Nothing waiting', `Issue #${n} is not waiting at Gate A (state ${issue.state}; labels: ${labels.join(', ') || 'none'}).`);\n  }\n  if (approve) {\n    return [{ json: { act: true, method: 'POST', url: `${repo}/issues/${n}/labels`, body: { labels: ['agent:go'] },\n      done: `Gate A approved for issue #${n}: agent:go is set; the issue is frozen and queued for the agent.` } }];\n  }\n  return [{ json: { act: true, method: 'DELETE', url: `${repo}/issues/${n}/labels/ready-for-gate`, body: {},\n    done: `Gate A rejected for issue #${n}: ready-for-gate removed; the agent will not start.` } }];\n}\nreturn stop('Which gate?', 'Choose gate A or gate B.');"
+      },
+      "id": "b2000000-0000-4000-8000-000000000005",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.act }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000006",
+      "name": "Anything to do?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            },
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body || {}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "b2000000-0000-4000-8000-000000000007",
+      "name": "Act on GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "githubApi": {
+          "id": "A890zPoKfUxIhbZ6",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Say what happened. A refusal keeps GitHub's own code and message, untrimmed.\nconst r = $input.first().json;\nconst plan = $('Decide').first().json;\nif (r.statusCode >= 200 && r.statusCode < 300) return [{ json: { title: 'Done', message: plan.done } }];\nreturn [{ json: { title: 'GitHub refused', message: `Nothing changed. GitHub answered ${r.statusCode}: ${JSON.stringify(r.body)}` } }];"
+      },
+      "id": "b2000000-0000-4000-8000-000000000008",
+      "name": "What happened",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "={{ $json.title }}",
+        "completionMessage": "={{ $json.message }}",
+        "options": {}
+      },
+      "id": "b2000000-0000-4000-8000-000000000009",
+      "name": "Answer page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        0
+      ],
+      "webhookId": "kountr-gates-answer"
+    }
+  ],
+  "connections": {
+    "Kountr gates form": {
+      "main": [
+        [
+          {
+            "node": "Read the switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the switch": {
+      "main": [
+        [
+          {
+            "node": "Pending deployments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pending deployments": {
+      "main": [
+        [
+          {
+            "node": "Issue labels",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issue labels": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Anything to do?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to do?": {
+      "main": [
+        [
+          {
+            "node": "Act on GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Answer page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Act on GitHub": {
+      "main": [
+        [
+          {
+            "node": "What happened",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "What happened": {
+      "main": [
+        [
+          {
+            "node": "Answer page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "pinData": {},
+  "id": "KountrGatesDecid"
+}

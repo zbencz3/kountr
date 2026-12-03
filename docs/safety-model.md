@@ -67,6 +67,9 @@ again in CI on the agent's pull request with the script from `main`, not from th
 | External testers get it | the owner | approves the `testflight-external` environment (Gate B) |
 | An issue mentions a protected area | the owner | triage hands it over (`needs-human`), whatever the model says |
 
+Gates A and B can also be decided from an optional n8n form. It acts through the GitHub API with the owner's
+token, only on a gate GitHub reports as waiting, and no model runs in it: see [n8n-gates.md](n8n-gates.md).
+
 ## The merge rule
 
 `main` takes changes only through pull requests with the required checks green (branch protection, admins
