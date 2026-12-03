@@ -1,0 +1,6 @@
+{
+  "date": "2026-12-03",
+  "title": "Friendlier empty chart text",
+  "detail": "An event with no counts yet now says \"Count this event to see it here\" in its chart, so you know how to fill it.",
+  "issue": 37
+}
