@@ -174,6 +174,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('gh workflow run triage.yml --repo "$REPO" --ref main -f issue="$number"', create)
         self.assertIn('[[ "$number" =~ ^[1-9][0-9]{0,8}$ && "$id" =~ ^[1-9][0-9]{0,18}$ ]]', create)
 
+    def test_a_task_that_cannot_be_linked_under_the_feature_is_named_with_github_s_answer(self):
+        create = self.job("create")
+        self.assertNotIn("sub_issues\" -F \"sub_issue_id=$id\" > /dev/null 2>&1 || true", create)
+        self.assertIn('if ! answer="$(gh api -X POST "repos/$REPO/issues/$ISSUE/sub_issues" -F "sub_issue_id=$id" 2>&1)"; then', create)
+        self.assertIn('unlinked+=("#$number: ', create)
+        self.assertIn("**Not linked under this feature**", create)
+
 
 if __name__ == "__main__":
     unittest.main()

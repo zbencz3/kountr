@@ -149,6 +149,18 @@ class TidyTests(unittest.TestCase):
         # The labels are read before they are removed: the value is fixed when the job starts.
         self.assertLess(self.TEXT.index("AGENT_CHANGE_MERGED:"), self.TEXT.index("for label in"))
 
+    def test_a_feature_closes_only_when_every_task_under_it_is_done(self):
+        self.assertIn("github.event.issue.state_reason == 'completed' && contains(github.event.issue.labels.*.name, 'from-spec')", self.TEXT)
+        self.assertIn("if: env.FEATURE_TASK_DONE == 'true'", self.TEXT)
+        self.assertIn('repos/$REPO/issues/$ISSUE/parent', self.TEXT)
+        self.assertIn('[[ "$parent" =~ ^[1-9][0-9]{0,8}$ ]]', self.TEXT)
+        # A task that is still open, or closed as not planned, keeps the feature open.
+        self.assertIn('select(.state != "closed" or .state_reason != "completed")', self.TEXT)
+        self.assertIn('[ "$open_or_skipped" -ne 0 ]', self.TEXT)
+        self.assertIn("-f state=closed -f state_reason=completed", self.TEXT)
+        # A missing parent is said, not swallowed.
+        self.assertIn("has no feature above it (GitHub answered: $parent)", self.TEXT)
+
 
 class RerunTests(unittest.TestCase):
     """A macOS job that GitHub cancels after fifteen minutes in the queue is run again, not blamed on the change."""
