@@ -32,6 +32,15 @@ source of truth; `board.yml` places every open and recently closed issue after e
 hourly. It needs a fine-grained personal token with "Projects: read and write" only, stored as
 `PROJECT_TOKEN` in the `board` environment; without it the board is simply not updated.
 
+## Start a bigger feature
+
+1. Open it with the **Feature request** form and wait for triage.
+2. Add the label **`spec:go`**. A few minutes later the issue has a comment with up to six proposed tasks,
+   in order. Nothing is created yet.
+3. Happy with it: add **`spec:approved`**. The tasks become issues, linked under the feature, and triage
+   reads each. Not happy: edit the feature, remove `spec:go` and add it again.
+4. Approve the tasks one by one, in order, with `agent:go`, as for any issue.
+
 ## Turn the agent on and off
 
 Off (stops triage and the agent at once; CI and releases keep working):

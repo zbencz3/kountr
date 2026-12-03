@@ -177,6 +177,14 @@ section is built from it (`scripts/pipeline/metrics.py`): merged changes, accept
 with 95% intervals, spend including failed runs, median times, and every run without a pull request by
 reason.
 
+**Features: from one issue to several tasks.** A feature is usually more than one change. The owner adds
+`spec:go` to a feature issue: it is frozen like an approval, and the agent, with read and search tools only,
+reads the code and the product docs and proposes up to six tasks in order, each small or medium, each with
+what "done" means. The proposal is posted as a hash-checked comment; nothing is created. If the owner adds
+`spec:approved`, ordinary code (no model) creates exactly those tasks as issues, linked as sub-issues of the
+feature, and starts triage on each. From there each task is an ordinary issue: the agent works on it only
+after the owner's own `agent:go` (`spec.yml`, `breakdown.py`).
+
 Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
 
 **Before and after pictures.** When the checks pass, the same secret-free job captures three screens
