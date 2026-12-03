@@ -24,6 +24,9 @@ in [agent-loop.md](agent-loop.md) and [release.md](release.md).
 6. **Release:** Actions → Release → Run workflow, on `main`. The build reaches internal TestFlight testers
    in about six minutes.
 
+Gates A and B (steps 3 and the external release) can also be decided from n8n: a push when a gate waits,
+and a form to approve or reject. Optional; see [n8n-gates.md](n8n-gates.md).
+
 ## The board
 
 The GitHub Projects board **Kountr pipeline** (on the owner's profile) shows every issue in a column:
