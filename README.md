@@ -7,13 +7,13 @@ safety model, and people deciding at two gates.
 The app is small on purpose. The interesting part is the pipeline around it: what the agent may touch,
 where a person must approve, how each run is verified, and how the whole thing is measured.
 
-> **Status (2026-12-02):** the loop runs for real. Four issues have gone through it on GitHub: triage, the
+> **Status (2026-12-03):** the loop runs for real. Four issues have gone through it on GitHub: triage, the
 > owner's approval, the coding agent, a secret-free build and test of its change, a pull request with
-> evidence, the review agent, the owner's merge. Two of those changes shipped to TestFlight's internal
-> testers in build 26120201. Seven agent runs so far, $0.45 of model spend; every run, and every reason a run
-> ended without a pull request, is on the [live page](https://zbencz3.github.io/kountr/). Not yet run:
-> the external-tester step behind Gate B (no external group yet) and tester signals (planned). How each
-> step works, and what happens when one fails, is in [docs/agent-loop.md](docs/agent-loop.md).
+> evidence, the review agent, the owner's merge; all four were merged. Build 26120201 carried two of
+> them to TestFlight's internal testers. Every run, and every reason a run ended without a pull request, is on
+> the [live page](https://zbencz3.github.io/kountr/). Gate B is armed (an external tester group exists) and
+> runs for the first time at the next release. How each step works, and what happens when one fails, is in
+> [docs/agent-loop.md](docs/agent-loop.md).
 
 ## The pipeline
 
@@ -61,9 +61,38 @@ status file which a workflow refreshes whenever the pipeline moves.
 | 7 CI and review | Build, tests, coverage gate and secret scan on every PR, and the protected-path check on the agent's PRs; a second model compares the agent's change with the approved task and can only comment | built |
 | Human review | A person merges. The agent cannot | always |
 | 8 Release | A separate job with its own credentials builds, signs and uploads to TestFlight. See [the release train](docs/release.md) | built |
-| Gate B | The owner tries the build, then approves the external step in GitHub | written, not run yet |
-| 9 External testers | The approved build goes to the external TestFlight group | written, not run yet |
+| Gate B | The owner tries the build, then approves the external step in GitHub, or from an [n8n form](docs/n8n-gates.md) | armed, first run at the next release |
+| 9 External testers | The approved build goes to the external TestFlight group (the first build is in Apple's beta review) | armed |
 | 10 Tester signals | Crashes and feedback become new issues | planned |
+
+## Results so far
+
+Small numbers, shown as small: every rate comes with its 95% interval, and failures are listed by name.
+
+**Live, on real issues** (14 agent runs, 2–3 December 2026; from the [run ledger](docs/adr/0005-run-ledger-on-a-data-branch.md)):
+
+| Measure | Result | 95% interval |
+|---|---|---|
+| Agent pull requests merged / opened | 4 / 4 | 51%–100% |
+| Runs whose checks passed first time | 8 / 11 | 43%–90% |
+| Model spend, total / per merged change | $1.05 / $0.26 | |
+| Median time, approval → pull request / pull request → merge | 0.6 h / 9.2 h | |
+
+The five runs without a pull request: three check jobs never got a macOS machine, two setup faults (a missing
+credential, a publish step). None was the agent's work.
+
+**Offline evaluation** ([how](docs/adr/0009-how-the-agent-is-evaluated.md)): six real bugs replayed from the
+app's history, graded by a person: **5 of 6 fixed** (83%, 44%–97%), $0.66, no protected file touched. Failed:
+`5537d45` ("Edit does nothing"), where the agent added a second Edit button and left the cause (stacked
+sheets) in place, with a passing test. That is the case for a person reviewing every change. A larger set
+with automatic checks and a frozen held-out half is written and verified, not yet run.
+
+## Design records
+
+- [docs/adr/](docs/adr/README.md): the decisions that shape the pipeline, one page each.
+- [docs/safety-model.md](docs/safety-model.md): who holds what, what the agent may never touch, where a person decides.
+- [docs/build-vs-buy.md](docs/build-vs-buy.md): this harness against a ready-made action and hosted coding agents.
+- [docs/n8n-gates.md](docs/n8n-gates.md): deciding the gates from a local, model-free n8n.
 
 ## The app
 
