@@ -116,6 +116,12 @@ before external testers get the build. A failed step stops the run and opens an 
 [docs/operating.md](docs/operating.md) is the one-page guide: how to start a change, approve it, switch the
 agent on and off, release, and see what the pipeline is doing.
 
+## Rolling it out to a team
+
+[docs/rfc-team-rollout.md](docs/rfc-team-rollout.md) proposes how a regulated mobile team would adopt this
+pipeline: the safety controls mapped to change control, the pilot's numbers, a staged rollout with exit
+criteria, metrics, risks and cost.
+
 ## Reporting a problem or asking for a change
 
 Open an issue with one of the [forms](../../issues/new/choose). The "Text or colour change" form needs no
