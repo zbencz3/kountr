@@ -206,7 +206,9 @@ def decide(issue: dict, checked: dict) -> dict:
     labels = [f"area:{checked['area']}", f"size:{checked['size']}", f"risk:{risk}", "triaged", status]
     if not any(label.startswith("type:") for label in issue.get("labels", [])):
         labels.append(f"type:{checked['type']}")
-    return {"status": status, "labels": labels, "reasons": reasons, "risk": risk}
+    # A task created from a feature breakdown is already a part: it is never offered a breakdown of its own.
+    from_spec = "from-spec" in issue.get("labels", [])
+    return {"status": status, "labels": labels, "reasons": reasons, "risk": risk, "from_spec": from_spec}
 
 
 def cost_usd(usage: dict) -> float:
@@ -247,7 +249,7 @@ def comment(checked: dict, decision: dict, usage: dict) -> str:
             lines.append("Please add what should change and how to tell that it works.")
     else:
         lines.append("**Ready for the owner to decide.** Work starts only if the owner adds the `agent:go` label.")
-        if checked["type"] == "feature" and checked["size"] in ("m", "l"):
+        if checked["type"] == "feature" and checked["size"] in ("m", "l") and not decision.get("from_spec"):
             lines.append("A feature this size can first be broken into tasks: the owner adds `spec:go` instead.")
     lines.extend(["", "Which label does what: [label cheatsheet](https://github.com/zbencz3/kountr/blob/main/docs/labels.md)."])
     lines.extend(["", f"<sub>Triage is an automated first read ({usage.get('model', MODEL)}, ${cost_usd(usage):.4f}). "
