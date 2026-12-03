@@ -243,6 +243,14 @@ h2 { margin: 0 0 14px; font: 700 26px/1.1 var(--display); }
 .chip.state-failed, .chip.state-rejected { border-color: var(--red); color: var(--red); }
 
 .summary { margin: 0; max-width: 62ch; }
+.next { margin: 0 0 18px; padding: 14px 16px; max-width: 62ch; border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 10px; }
+.next.yours { border-left-color: var(--yellow); }
+.next.here.yours { border-color: var(--yellow); background: var(--yellow-deep); }
+.next.here.pipeline { border-color: var(--green); background: var(--green-deep); }
+.next-title { margin: 0 0 6px; font: 700 12px/1.3 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--green); }
+.next.yours .next-title { color: var(--yellow); }
+.next-text { margin: 0; }
+.next-link { display: inline-block; margin-top: 10px; font-weight: 600; }
 .facts { margin: 16px 0 0; padding: 0; list-style: none; color: var(--dim); }
 .facts li { padding-left: 20px; text-indent: -20px; }
 .facts li::before { content: "▸ "; color: var(--yellow); }

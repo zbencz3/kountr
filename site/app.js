@@ -3,7 +3,7 @@
 
 import { drawMetrics } from "./metrics.js";
 import { BUILD_LABEL, BUILD_SHORT, CANVAS, EDGES, NODE, NODES } from "./pipeline.js";
-import { AGENT_WORKFLOW, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, OWNER_STEPS, RELEASE_START, releaseOffer, releaseRow, stateOf, withReleaseOffer } from "./state.js";
+import { AGENT_WORKFLOW, canvasFor, deriveCanvas, inFlight, isRunOf, lastAgentRun, nextStep, OWNER_STEPS, RELEASE_START, releaseOffer, releaseRow, stateOf, withReleaseOffer } from "./state.js";
 
 const STATUS_FILE = "status.json";
 const REFRESH_MS = 60 * 1000; // the file is rewritten about once a minute while a run is moving
@@ -248,7 +248,16 @@ function drawDetails() {
     anchor.href = link.href;
     links.append(anchor);
   }
-  panel.replaceChildren(heading, status, html("p", "summary", node.summary), facts, links);
+  // What to do next: first thing under the heading, because that is what the reader came for.
+  const step = nextStep(node, current);
+  const next = html("div", `next ${step.yours ? "yours" : "pipeline"} ${step.here ? "here" : ""}`);
+  next.append(html("p", "next-title", step.title), html("p", "next-text", step.text));
+  if (step.url) {
+    const open = html("a", "next-link", step.linkLabel);
+    open.href = step.url;
+    next.append(open);
+  }
+  panel.replaceChildren(heading, status, next, html("p", "summary", node.summary), facts, links);
 }
 
 // ---------------------------------------------------------------------------------- runs
