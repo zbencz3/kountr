@@ -45,12 +45,16 @@ does not hold up the next release.
 | Plan | Linux | none | git history |
 | Archive, sign, upload | macOS | certificate, profiles, App Store Connect key | the checked-out code of `main` |
 | Tag | Linux | permission to push a tag | nothing else |
+| Released | Linux | permission to comment on and label issues | merge commit subjects and GitHub's closing references (numbers only) |
 | Notes | Linux | App Store Connect key | the drafted notes, as data |
 | External | Linux | App Store Connect key, after approval | nothing else |
 | Report | Linux | permission to open an issue | the run's job list |
 | Notify | Linux | a Telegram bot token | the tag and the run's link |
 
 - The signing job never sees issue text, pull request text or artifacts from other workflows.
+- After the tag, each issue whose change is in the build gets one comment ("With testers in build N") and the
+  `released` label. The issues come from the merged pull requests' closing references, so only issues a pull
+  request said it closes are told.
 - Pull request titles do reach the notes job. They are reduced to plain ASCII text with a length cap by
   ordinary code (`scripts/release/plan.py`), carried base64-encoded, and sent as one JSON field. No model
   runs anywhere in this workflow and the text is never evaluated by a shell.
