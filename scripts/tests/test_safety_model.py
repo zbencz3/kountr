@@ -79,8 +79,13 @@ class ClaimsTests(unittest.TestCase):
 
     def test_the_known_gaps_are_still_listed(self):
         gaps = DOC.split("## Known gaps")[1]
-        for gap in ("not yet a GitHub rule", "No network limits", "One model key", "not calibrated"):
+        for gap in ("No network limits", "One model key", "not calibrated"):
             self.assertIn(gap, gaps)
+        # The merge rule left the gaps on 2026-12-03, when the ruleset was added; it is described as enforced.
+        self.assertNotIn("not yet a GitHub rule", gaps)
+        rule = DOC.split("## The merge rule")[1].split("## How untrusted text is handled")[0]
+        for fact in ("main: an approval for every change", "one\napproving review", "can neither approve nor bypass"):
+            self.assertIn(fact, rule)
 
 
 if __name__ == "__main__":
