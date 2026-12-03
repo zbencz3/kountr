@@ -22,7 +22,10 @@ from pathlib import Path
 
 VERSION = 1
 ISO = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
-RESULTS = {"success", "failure", "cancelled", "skipped", ""}
+# GitHub's documented job results, plus "abandoned", which it reports for a called workflow whose job never
+# got a machine. Any other plain word is recorded too: an unknown result must not lose the run's line.
+RESULTS = re.compile(r"[a-z_]{0,20}")
+NOT_FINISHED = {"cancelled", "abandoned"}
 # The fixed sentences the workflows end a run with, and the code each one is recorded as.
 REASONS = (
     ("the build or the unit tests failed", "build-or-tests-failed"),
@@ -72,7 +75,7 @@ def money(value: str) -> float:
 
 def line(args: argparse.Namespace) -> dict:
     for name in ("a1_result", "a2_result"):
-        if getattr(args, name) not in RESULTS:
+        if not RESULTS.fullmatch(getattr(args, name)):
             raise SystemExit(f"::error::unexpected job result for {name}")
     if not ISO.fullmatch(args.started) or not ISO.fullmatch(args.ended):
         raise SystemExit("::error::times must look like 2026-12-02T09:20:25Z")
@@ -84,7 +87,7 @@ def line(args: argparse.Namespace) -> dict:
         last = args.a2_reason if second else args.a1_reason
         passed = flag(args.a2_passed if second else args.a1_passed) is True
         reason = "publish-failed" if passed and not args.publish_reason else reason_code(last or args.publish_reason)
-        if reason == "other" and (args.a2_result if second else args.a1_result) == "cancelled":
+        if reason == "other" and (args.a2_result if second else args.a1_result) in NOT_FINISHED:
             reason = "check-did-not-finish"
     return {
         "v": VERSION,
