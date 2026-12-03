@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, openCounts, OWNER_STEPS, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseRow, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
+import { NODES as PIPELINE_NODES } from "../pipeline.js";
+
+import { AGENT_JOBS, AGENT_WORKFLOW, agentRunToShow, agentStates, canvasFor, combine, countLabelled, deriveCanvas, deriveLive, findFocus, FLOW, followIssue, FREEZE_JOB, inFlight, lastAgentRun, latestRun, nextStep, openCounts, OWNER_STEPS, RELEASE_JOBS, RELEASE_START, releaseOffer, releaseRow, releaseStates, stateOf, TURN_JOB, withReleaseOffer } from "../state.js";
 
 const run = (name, status, conclusion, started, extra = {}) => ({
   name,
@@ -582,4 +584,37 @@ test("a revision after the owner's review waits in the queue and says so", () =>
   assert.deepEqual([row.node, row.short, row.detail], ["plan", "next in the queue", "revision after your review; next in the queue for the agent"]);
   const [plain] = inFlight({ runs: [], agentJobs: [], issues: [numbered(37, "Text", "agent:queued")] });
   assert.equal(plain.detail, "approved; next in the queue for the agent");
+});
+
+test("every step says what to do next, and the owner's steps name the action", () => {
+  for (const node of PIPELINE_NODES) assert.ok(typeof node.next === "string" && node.next.length > 20, node.id);
+  const next = Object.fromEntries(PIPELINE_NODES.map((node) => [node.id, node.next]));
+  assert.match(next.gateA, /agent:go/);
+  assert.match(next.gateA, /spec:go/);
+  assert.match(next.gateB, /testflight-external/);
+  assert.match(next.merge, /Merge it/);
+  assert.match(next.merge, /Request changes/);
+  assert.match(next.release, /Run workflow on main/);
+  for (const id of ["plan", "implement", "verify", "pr", "external"]) assert.match(next[id], /^Nothing to do/, id);
+});
+
+test("the next step is the owner's move when one of the owner's steps is where things stand", () => {
+  const gateB = PIPELINE_NODES.find((node) => node.id === "gateB");
+  const waiting = nextStep(gateB, { state: "waiting", url: "https://example.test/run/1" });
+  assert.equal(waiting.title, "Your move now");
+  assert.equal(waiting.url, "https://example.test/run/1");
+  assert.equal(waiting.linkLabel, "Open it on GitHub");
+  const followed = nextStep(PIPELINE_NODES.find((node) => node.id === "merge"), { state: "idle", current: true, url: "https://example.test/pull/9" });
+  assert.equal(followed.title, "Your move now");
+});
+
+test("a working step says what happens now, and a step nothing is at gives the general instruction", () => {
+  const implement = PIPELINE_NODES.find((node) => node.id === "implement");
+  assert.equal(nextStep(implement, { state: "running", url: "https://example.test/run/2" }).title, "What happens now");
+  for (const current of [undefined, { state: "passed" }, { state: "running", behind: true }, { state: "idle", ahead: true }]) {
+    const step = nextStep(implement, current);
+    assert.equal(step.title, "When an issue gets here", JSON.stringify(current));
+    assert.equal(step.url, null);
+  }
+  assert.equal(nextStep(PIPELINE_NODES.find((node) => node.id === "gateB"), undefined).title, "When a release gets here");
 });

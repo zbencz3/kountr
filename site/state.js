@@ -429,3 +429,18 @@ export function deriveLive({ runs, releaseJobs, agentJobs, issues }) {
   }
   return live;
 }
+
+/**
+ * What the details panel says to do for a step: "Your move now" when one of the owner's steps is where things
+ * stand, "What happens now" when the pipeline is working there, and the general instruction otherwise.
+ * `current` is the step's entry on the canvas (or undefined); `node` carries the step's `next` text.
+ */
+export function nextStep(node, current) {
+  const yours = OWNER_STEPS.includes(node.id);
+  const here = Boolean(current) && !current.behind && !current.ahead
+    && (current.current === true || current.state === "waiting" || current.state === "running");
+  const arrives = ["release", "gateB", "external"].includes(node.id) ? "a release" : "an issue";
+  const title = here ? (yours ? "Your move now" : "What happens now") : `When ${arrives} gets here`;
+  const url = here && current.url ? current.url : null;
+  return { title, yours, here, text: node.next, url, linkLabel: yours ? "Open it on GitHub" : "Follow it on GitHub" };
+}
