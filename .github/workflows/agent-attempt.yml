@@ -60,6 +60,9 @@ on:
         value: ${{ jobs.agent.outputs.patch_sha256 }}
       passed:
         value: ${{ jobs.check.outputs.passed }}
+      project_sha256:
+        description: Hash of the Xcode project generated for the agent's change, before any of its code ran
+        value: ${{ jobs.check.outputs.project_sha256 }}
       fixable:
         value: ${{ jobs.check.outputs.fixable }}
 
@@ -243,6 +246,7 @@ jobs:
       passed: ${{ steps.result.outputs.passed }}
       fixable: ${{ steps.result.outputs.fixable }}
       reason: ${{ steps.result.outputs.reason }}
+      project_sha256: ${{ steps.project.outputs.sha256 }}
     env:
       PATCH_SHA256: ${{ needs.agent.outputs.patch_sha256 }}
     steps:
@@ -291,6 +295,19 @@ jobs:
           unzip -q xcodegen.zip -d "$RUNNER_TEMP"
           rm xcodegen.zip
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+
+      # Every new file (each change now adds its own What's New entry) has to be in the committed Xcode project,
+      # and the agent cannot run XcodeGen. The project is generated here, before any of the agent's code is
+      # built or run, and its hash is recorded now: a test that later rewrites the file cannot change the hash
+      # the publish job will check it against.
+      - name: Generate the project before any of the agent's code runs
+        id: project
+        if: steps.protected.outputs.state == 'clean'
+        run: |
+          xcodegen generate --quiet --spec work/project.yml  # the project is written next to the spec
+          mkdir -p checks
+          cp work/Kount.xcodeproj/project.pbxproj checks/project.pbxproj
+          echo "sha256=$(shasum -a 256 checks/project.pbxproj | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Start the simulator
         # Booting takes about two minutes and the build does not need it: the boot is started here, and

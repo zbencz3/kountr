@@ -179,3 +179,27 @@ class RerunTests(unittest.TestCase):
         for name, file in (("CI", "ci.yml"), ("Gate A and agent run", "gate-a.yml")):
             self.assertIn(f'"{name}"', self.TEXT)
             self.assertTrue((WORKFLOWS / file).read_text().startswith(f"name: {name}\n"))
+
+
+class GeneratedProjectTests(unittest.TestCase):
+    """Issue 36's redone pull request failed CI: it added files, and the committed Xcode project was not regenerated."""
+
+    ATTEMPT = (WORKFLOWS / "agent-attempt.yml").read_text()
+    GATE = (WORKFLOWS / "gate-a.yml").read_text()
+
+    def test_the_project_is_generated_and_hashed_before_any_agent_code_is_built(self):
+        check = job(self.ATTEMPT, "check")
+        generate = check.index("Generate the project before any of the agent's code runs")
+        self.assertLess(check.index("Apply the patch and refuse protected paths"), generate)
+        self.assertLess(generate, check.index("Build and test the agent's changes"))
+        self.assertIn("xcodegen generate --quiet --spec work/project.yml", check)
+        self.assertIn("project_sha256: ${{ steps.project.outputs.sha256 }}", check)
+        self.assertIn("value: ${{ jobs.check.outputs.project_sha256 }}", self.ATTEMPT)
+
+    def test_the_publish_job_takes_the_project_only_if_its_hash_matches(self):
+        publish = job(self.GATE, "publish")
+        step = publish[publish.index("Add the Xcode project generated for the change"):publish.index("Store the before and after pictures")]
+        self.assertIn('!= "$PROJECT_SHA256"', step)
+        self.assertIn("git -C work add Kount.xcodeproj/project.pbxproj", step)
+        self.assertNotIn("xcodegen", step)  # the job with the App token generates nothing itself
+        self.assertLess(publish.index("Add the Xcode project generated"), publish.index("Push the agent's branch"))
