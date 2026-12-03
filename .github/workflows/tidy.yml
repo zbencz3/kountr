@@ -24,6 +24,8 @@ jobs:
       ISSUE: ${{ github.event.issue.number }}
       # True or false, worked out by GitHub from the label names. No text from the issue is used.
       AGENT_CHANGE_MERGED: ${{ github.event.issue.state_reason == 'completed' && contains(github.event.issue.labels.*.name, 'agent:pr-open') }}
+      # A task created from an approved feature breakdown, closed as done: its feature may be finished.
+      FEATURE_TASK_DONE: ${{ github.event.issue.state_reason == 'completed' && contains(github.event.issue.labels.*.name, 'from-spec') }}
     steps:
       - name: Remove progress labels
         run: |
@@ -42,3 +44,29 @@ jobs:
             "[Start a release](https://github.com/$REPO/actions/workflows/release.yml) (Run workflow, on main)." '' \
             '[Live pipeline status](https://zbencz3.github.io/kountr/)' > "$RUNNER_TEMP/comment.md"
           gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/comment.md"
+      - name: Close the feature when its last task is done
+        # Only numbers and states are read: the parent's number, and each sub-issue's state and reason.
+        # A task closed as "not planned" leaves the feature open for the owner to decide.
+        if: env.FEATURE_TASK_DONE == 'true'
+        run: |
+          set -o pipefail
+          if ! parent="$(gh api "repos/$REPO/issues/$ISSUE/parent" --jq '.number' 2>&1)"; then
+            echo "Issue #$ISSUE has no feature above it (GitHub answered: $parent)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! [[ "$parent" =~ ^[1-9][0-9]{0,8}$ ]]; then echo "::error::unexpected parent number"; exit 1; fi
+          state="$(gh api "repos/$REPO/issues/$parent" --jq '.state')"
+          open_or_skipped="$(gh api "repos/$REPO/issues/$parent/sub_issues?per_page=100" --paginate --slurp \
+            --jq '[add[] | select(.state != "closed" or .state_reason != "completed")] | length')"
+          total="$(gh api "repos/$REPO/issues/$parent/sub_issues?per_page=100" --paginate --slurp --jq 'add | length')"
+          if ! [[ "$open_or_skipped" =~ ^[0-9]+$ && "$total" =~ ^[0-9]+$ ]]; then echo "::error::unexpected sub-issue count"; exit 1; fi
+          if [ "$state" != "open" ] || [ "$open_or_skipped" -ne 0 ] || [ "$total" -eq 0 ]; then
+            echo "Feature #$parent stays as it is: $open_or_skipped of $total tasks not done (state $state)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s\n' '<!-- kountr:feature-done -->' '### All tasks done' '' \
+            "All $total tasks of this feature are closed as done, the last one #$ISSUE. The feature is closed with them." \
+            'It reaches testers with the next release.' > "$RUNNER_TEMP/feature.md"
+          gh issue comment "$parent" --repo "$REPO" --body-file "$RUNNER_TEMP/feature.md"
+          gh api -X PATCH "repos/$REPO/issues/$parent" -f state=closed -f state_reason=completed > /dev/null
+          echo "Feature #$parent closed: all $total tasks done." >> "$GITHUB_STEP_SUMMARY"

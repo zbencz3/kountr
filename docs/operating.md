@@ -43,7 +43,14 @@ owned by a personal account; `project` gives no access to any repository.)
    in order. Nothing is created yet.
 3. Happy with it: add **`spec:approved`**. The tasks become issues, linked under the feature, and triage
    reads each. Not happy: edit the feature, remove `spec:go` and add it again.
-4. Approve the tasks one by one, in order, with `agent:go`, as for any issue.
+4. Approve the tasks one by one, in order, with `agent:go`, as for any issue. They run one at a time in the
+   order approved, so each builds on the one merged before it.
+5. When the last task is closed as done, the feature closes itself with a comment (`tidy.yml`). A task
+   closed as "not planned" leaves the feature open for you to decide. If a task could not be linked under
+   the feature, the "Tasks created" comment says which, with GitHub's answer.
+
+To see a feature with its tasks on the board, add a view grouped by **Parent issue**: each feature becomes a
+group holding its tasks, next to the Status lanes.
 
 ## Turn the agent on and off
 
