@@ -192,6 +192,7 @@ jobs:
     outputs:
       sha256: ${{ steps.publish.outputs.sha256 }}
       cost: ${{ steps.run.outputs.cost }}
+      usage: ${{ steps.run.outputs.usage }}
       left: ${{ steps.publish.outputs.left }}
     env:
       ISSUE: ${{ needs.freeze.outputs.issue }}
@@ -657,14 +658,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PLAN_COST: ${{ needs.plan.outputs.cost }}
+          PLAN_USAGE: ${{ needs.plan.outputs.usage }}
           A1_RESULT: ${{ needs.attempt1.result }}
           A1_PASSED: ${{ needs.attempt1.outputs.passed }}
           A1_REASON: ${{ needs.attempt1.outputs.reason }}
           A1_COST: ${{ needs.attempt1.outputs.cost }}
+          A1_USAGE: ${{ needs.attempt1.outputs.usage }}
           A2_RESULT: ${{ needs.attempt2.result }}
           A2_PASSED: ${{ needs.attempt2.outputs.passed }}
           A2_REASON: ${{ needs.attempt2.outputs.reason }}
           A2_COST: ${{ needs.attempt2.outputs.cost }}
+          A2_USAGE: ${{ needs.attempt2.outputs.usage }}
           PUBLISHED: ${{ needs.publish.outputs.published }}
           PUBLISH_REASON: ${{ needs.publish.outputs.reason }}
           REVISION: ${{ needs.freeze.outputs.revision != '' }}
@@ -678,6 +682,7 @@ jobs:
           python3 -I pipeline/scripts/pipeline/ledger.py --run "$RUN_ID" --issue "$ISSUE" --started "$started" \
             --plan-cost "$PLAN_COST" --a1-result "$A1_RESULT" --a1-passed "$A1_PASSED" --a1-reason "$A1_REASON" --a1-cost "$A1_COST" \
             --a2-result "$A2_RESULT" --a2-passed "$A2_PASSED" --a2-reason "$A2_REASON" --a2-cost "$A2_COST" \
+            --plan-usage "$PLAN_USAGE" --a1-usage "$A1_USAGE" --a2-usage "$A2_USAGE" \
             --published "$PUBLISHED" --publish-reason "$PUBLISH_REASON" --pull "$pull" --revision "$REVISION" --out line.json \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A short-lived token that can write the ledger

@@ -171,11 +171,16 @@ handed to a person for a failure that tested nothing.
 
 **The ledger and the numbers.** Every agent run that had its turn appends one line to `runs.jsonl` on the
 `pipeline-data` branch: issue, start and end, attempts, whether the first attempt passed, the outcome as a
-short code, and the model cost. The line holds numbers, dates and codes only; the job that writes it holds
+short code, the model cost, and what the model calls used (`usage`: uncached input tokens, cache reads and
+writes, output tokens, model time, and what caching saved against the same tokens uncached; null for a run that
+never reached the model, and on lines written before 3 December 2026). The line holds numbers, dates and codes only; the job that writes it holds
 the App's token and never sees issue or pull request text. The live page's "What the agent has done"
 section is built from it (`scripts/pipeline/metrics.py`): merged changes, acceptance and first-pass rate
 with 95% intervals, spend including failed runs, median times, and every run without a pull request by
-reason.
+reason. `metrics.py` also works out what each merged pull request cost, its failed runs counted, and the
+cache read share and saving over the runs that reported usage; the page does not show those yet. Every model call (plan, attempt, triage, review) reports the same usage
+record (`scripts/pipeline/usage.py`) in its log; with a subscription token the dollars are the list-price
+equivalent Claude Code reports, not an invoice.
 
 **Features: from one issue to several tasks.** A feature is usually more than one change. The owner adds
 `spec:go` to a feature issue: it is frozen like an approval, and the agent, with read and search tools only,
@@ -187,7 +192,8 @@ after the owner's own `agent:go` (`spec.yml`, `breakdown.py`).
 
 **The weekly report.** Every Monday `weekly.yml` posts an issue (label `weekly-report`) for the last seven
 days: agent runs, pull requests opened and merged, the first-attempt pass rate with its interval, the model
-spend, what waits for review, every run without a pull request by reason, and one recommendation. It is
+spend and how much of it went to runs without a pull request, the share of the prompt read from cache (over
+the runs that recorded usage), what waits for review, every run without a pull request by reason, and one recommendation. It is
 written by fixed rules from the ledger, not by a model, so it costs nothing and claims nothing the numbers do
 not show. The recommendation is the first rule that applies: pipeline faults first, then review piling up,
 then a low first-pass rate; with too few runs it says so.

@@ -29,7 +29,22 @@ class LineTests(unittest.TestCase):
     def test_a_run_that_opened_a_pull_request(self):
         self.assertEqual(record(), {"v": 1, "run": 46910467174, "issue": 36, "started": "2026-12-02T15:06:07Z",
                                     "ended": "2026-12-02T15:21:45Z", "attempts": 1, "first_pass": True, "outcome": "pull-request",
-                                    "reason": "pull-request", "cost_usd": 0.13, "pull": 45, "revision": False})
+                                    "reason": "pull-request", "cost_usd": 0.13, "pull": 45, "revision": False, "usage": None})
+
+    def test_the_steps_usage_adds_up_and_only_numbers_get_in(self):
+        plan = '{"input_tokens":6,"cache_read_tokens":17581,"cache_write_tokens":7650,"output_tokens":590,"api_ms":7677,"cost_usd":0.03827,"saved_usd":0.018104}'
+        attempt = '{"input_tokens":4,"cache_read_tokens":90000,"cache_write_tokens":12000,"output_tokens":3000,"api_ms":60000,"cost_usd":0.15,"saved_usd":0.1}'
+        line = record(plan_usage=plan, a1_usage=attempt)
+        self.assertEqual(line["usage"], {"input_tokens": 10, "cache_read_tokens": 107581, "cache_write_tokens": 19650,
+                                         "output_tokens": 3590, "api_ms": 67677, "saved_usd": 0.1181})
+        hostile = '{"input_tokens":"$(curl x)","cache_read_tokens":true,"output_tokens":1e30,"api_ms":-4,"saved_usd":"lots","note":"hi"}'
+        self.assertIsNone(record(a1_usage=hostile)["usage"])
+        mixed = '{"input_tokens":"x","output_tokens":40,"saved_usd":"lots"}'
+        self.assertEqual(record(a1_usage=mixed)["usage"], {"input_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0,
+                                                           "output_tokens": 40, "api_ms": 0, "saved_usd": None})
+        never_ran = '{"input_tokens":0,"cache_read_tokens":0,"cache_write_tokens":0,"output_tokens":0,"api_ms":0,"cost_usd":0,"saved_usd":null}'
+        for nothing in ("", "not json", "[]", "{}", '"text"', never_ran, '{"input_tokens": Infinity}'):
+            self.assertIsNone(record(a1_usage=nothing)["usage"], nothing)
 
     def test_every_fixed_reason_becomes_its_code(self):
         sentences = {
@@ -78,6 +93,12 @@ class LineTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             record(issue="36x")
 
+    def test_a_saving_known_for_only_some_steps_is_unknown_for_the_run(self):
+        known = '{"input_tokens":5,"cache_read_tokens":900,"output_tokens":10,"saved_usd":0.01}'
+        unknown = '{"input_tokens":5,"output_tokens":10,"saved_usd":null}'
+        self.assertIsNone(record(plan_usage=known, a1_usage=unknown)["usage"]["saved_usd"])
+        self.assertEqual(record(plan_usage=known, a1_usage=known)["usage"]["saved_usd"], 0.02)
+
     def test_reading_skips_broken_lines(self):
         good = json.dumps(record())
         lines = ledger.read("\n".join([good, "not json", json.dumps({"v": 2, "issue": 1, "run": 1}), "[]", good, ""]))
@@ -122,6 +143,22 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(built["weeks"], [{"week": "2026-W49", "runs": 7, "pulls": 4, "spend": 0.45}])
         self.assertEqual([run["issue"] for run in built["recent"]], [36, 36, 37, 35, 17, 17, 17])
 
+    def test_what_each_merged_pull_request_cost_counts_the_runs_that_failed(self):
+        built = metrics.build(DAY_ONE, metrics.agent_pulls(PULLS, "zbencz3/kountr"))
+        self.assertEqual(built["per_merged_pull"], [
+            {"pull": 22, "issue": 17, "runs": 3, "spend": 0.07, "spend_without_pull": 0.03},
+            {"pull": 39, "issue": 35, "runs": 1, "spend": 0.04, "spend_without_pull": 0.0},
+        ])
+
+    def test_caching_figures_cover_only_the_runs_that_reported_usage(self):
+        usage = '{"input_tokens":6,"cache_read_tokens":17581,"cache_write_tokens":7650,"output_tokens":590,"api_ms":7677,"saved_usd":0.018104}'
+        runs = DAY_ONE + [record(run="47100000000", issue="38", started="2026-12-04T09:00:00Z", a1_usage=usage, pull="50")]
+        cache = metrics.build(runs, {})["caching"]
+        self.assertEqual(cache, {"runs": 1, "prompt_tokens": 25237, "output_tokens": 590, "read_share": 0.697,
+                                 "saved_usd": 0.02, "model_seconds_median": 7.7})
+        self.assertEqual(metrics.build(DAY_ONE, {})["caching"], {"runs": 0, "prompt_tokens": 0, "output_tokens": 0, "read_share": None,
+                                                                 "saved_usd": None, "model_seconds_median": None})
+
     def test_a_closed_pull_request_counts_against_acceptance(self):
         built = metrics.build(DAY_ONE, metrics.agent_pulls(PULLS + [pull(42, 37, "2026-12-02T14:38:29Z", closed="2026-12-02T18:00:00Z")], "zbencz3/kountr"))
         self.assertEqual((built["acceptance"]["k"], built["acceptance"]["n"]), (2, 3))
@@ -141,6 +178,18 @@ class WorkflowTests(unittest.TestCase):
     def test_every_run_that_had_its_turn_is_recorded_however_it_ended(self):
         self.assertIn("if: always() && needs.freeze.outputs.approved == 'true' && needs.turn.outputs.go == 'true'", self.RECORD)
         self.assertIn("python3 -I pipeline/scripts/pipeline/ledger.py", self.RECORD)
+
+    def test_every_model_step_s_usage_reaches_the_ledger(self):
+        for step in ("plan", "a1", "a2"):
+            self.assertIn(f'--{step}-usage "${step.upper()}_USAGE"', self.RECORD)
+        self.assertIn("PLAN_USAGE: ${{ needs.plan.outputs.usage }}", self.RECORD)
+        self.assertIn("A1_USAGE: ${{ needs.attempt1.outputs.usage }}", self.RECORD)
+        self.assertIn("A2_USAGE: ${{ needs.attempt2.outputs.usage }}", self.RECORD)
+        plan = self.GATE[self.GATE.index("\n  plan:\n"):self.GATE.index("\n  plan_post:\n")]
+        self.assertIn("usage: ${{ steps.run.outputs.usage }}", plan)
+        attempt = (WORKFLOWS / "agent-attempt.yml").read_text()
+        self.assertIn("value: ${{ jobs.agent.outputs.usage }}", attempt)
+        self.assertIn("usage: ${{ steps.run.outputs.usage }}", attempt)
 
     def test_a_ledger_hiccup_does_not_fail_the_agent_s_run(self):
         self.assertIn("continue-on-error: true", self.RECORD)

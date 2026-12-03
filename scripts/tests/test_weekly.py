@@ -34,6 +34,18 @@ class ReportTests(unittest.TestCase):
                     "| Waiting for review now | #45 |", "| First attempt passed | 1 of 2 (50%, 95% interval 10%–90%) |"):
             self.assertIn(row, body)
         self.assertIn("1 × the check job never finished", body)
+        self.assertIn("| Spent on runs without a pull request | $0.17 (81%) |", body)
+        self.assertIn("| Prompt read from cache | not recorded |", body)
+
+    def test_cache_figures_say_how_many_runs_they_cover(self):
+        used = {"input_tokens": 6, "cache_read_tokens": 17581, "cache_write_tokens": 7650, "output_tokens": 590,
+                "api_ms": 7677, "saved_usd": 0.018104}
+        lines = [{**run(17, "2026-12-03T09:00:00Z"), "usage": used}, run(18, "2026-12-03T10:00:00Z")]
+        body = weekly.report(lines, {}, NOW)[1]
+        self.assertIn("| Prompt read from cache | 70%, saved $0.02 (1 of 2 runs recorded usage) |", body)
+        writes_only = [{**run(17, "2026-12-03T09:00:00Z"), "usage": {**used, "cache_read_tokens": 0, "saved_usd": -0.01}}]
+        self.assertIn("0%, cost $0.01 more than no cache (1 of 1 runs recorded usage)", weekly.report(writes_only, {}, NOW)[1])
+        self.assertIn("| Prompt read from cache | no runs |", weekly.report([], {}, NOW)[1])
 
     def test_the_recommendation_is_the_first_rule_that_applies(self):
         quiet, _ = weekly.report([], {}, NOW)

@@ -388,3 +388,31 @@ class FormWordsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallModelUsageTests(unittest.TestCase):
+    """The production call: what the API's usage object becomes, through call_model itself."""
+
+    def test_the_answer_carries_tokens_cache_counts_time_and_cost(self):
+        from types import ModuleType, SimpleNamespace
+        from unittest import mock
+
+        reply = SimpleNamespace(
+            stop_reason="end_turn", stop_details=None,
+            content=[SimpleNamespace(type="text", text=json.dumps(GOOD))],
+            usage=SimpleNamespace(input_tokens=900, output_tokens=300, cache_read_input_tokens=2000,
+                                  cache_creation_input_tokens=None, cache_creation=None))
+        fake = ModuleType("anthropic")
+        fake.APIStatusError = type("APIStatusError", (Exception,), {})
+        fake.APIConnectionError = type("APIConnectionError", (Exception,), {})
+        fake.Anthropic = lambda: SimpleNamespace(messages=SimpleNamespace(create=lambda **_: reply))
+        with mock.patch.dict(sys.modules, {"anthropic": fake}):
+            answer = triage.call_model(ISSUE)
+        used = answer["usage"]
+        self.assertEqual(answer["result"], GOOD)
+        self.assertEqual((used["model"], used["input_tokens"], used["cache_read_tokens"], used["output_tokens"]),
+                         (triage.MODEL, 900, 2000, 300))
+        self.assertAlmostEqual(used["cost_usd"], (900 * 0.10 + 2000 * 0.01 + 300 * 0.50) / 1e6)
+        self.assertAlmostEqual(used["saved_usd"], 2000 * (0.10 - 0.01) / 1e6)
+        self.assertGreaterEqual(used["api_ms"], 0)
+        self.assertAlmostEqual(triage.cost_usd(used), used["cost_usd"])

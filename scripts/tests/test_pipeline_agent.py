@@ -278,7 +278,34 @@ class AgentResultTests(unittest.TestCase):
         summary = agent_run.summarize({"subtype": "success", "is_error": False, "num_turns": "7", "duration_ms": 28956,
                                        "total_cost_usd": 0.165919, "result": "done", "session_id": "s"}, "m")
         self.assertEqual(summary, {"model": "m", "ok": True, "stopped": "", "num_turns": 7, "duration_ms": 28956,
-                                   "total_cost_usd": 0.1659, "result": "done"})
+                                   "total_cost_usd": 0.1659, "result": "done",
+                                   "usage": None})
+
+    def test_a_run_that_reported_no_usage_has_none_rather_than_zeros(self):
+        for raw in ({"is_error": True, "subtype": "timeout", "result": "did not finish"}, {"subtype": "unreadable_output"}):
+            self.assertIsNone(agent_run.summarize(raw, "claude-sonnet-5-5")["usage"], raw)
+
+    def test_the_summary_carries_tokens_cache_time_and_what_caching_saved(self):
+        """A real read-only session, 2026-12-03: 4 turns, 70% of the prompt read from the cache."""
+        raw = {"subtype": "success", "num_turns": 4, "duration_ms": 8132, "duration_api_ms": 7677, "total_cost_usd": 0.0382701,
+               "modelUsage": {"claude-sonnet-5-5": {"inputTokens": 6, "outputTokens": 590, "cacheReadInputTokens": 17581,
+                                                    "cacheCreationInputTokens": 7650, "costUSD": 0.0382701}}}
+        self.assertEqual(agent_run.summarize(raw, "claude-sonnet-5-5")["usage"],
+                         {"model": "claude-sonnet-5-5", "input_tokens": 6, "cache_read_tokens": 17581, "cache_write_tokens": 7650,
+                          "output_tokens": 590, "api_ms": 7677, "cost_usd": 0.03827, "saved_usd": 0.018104})
+
+    def test_the_workflow_output_carries_the_usage_as_numbers_only(self):
+        from unittest import mock
+
+        raw = {"subtype": "success", "num_turns": 1, "total_cost_usd": 0.01, "duration_api_ms": 900,
+               "modelUsage": {"claude-sonnet-5-5": {"inputTokens": 10, "cacheReadInputTokens": 900, "outputTokens": 5, "costUSD": 0.01}}}
+        with mock.patch.object(agent_run, "run_agent", return_value=raw):
+            code, summary, outputs = self.run_main(environment={"ANTHROPIC_API_KEY": "k"})
+        self.assertEqual(code, 0)
+        line = next(line for line in outputs.splitlines() if line.startswith("usage="))
+        self.assertEqual(json.loads(line[len("usage="):]),
+                         {"input_tokens": 10, "cache_read_tokens": 900, "cache_write_tokens": 0, "output_tokens": 5,
+                          "api_ms": 900, "cost_usd": 0.01, "saved_usd": round((910 * 2 + 5 * 10) / 1e6 - 0.01, 6)})
 
     def test_errors_and_limits_are_not_ok(self):
         for raw in ({"is_error": True}, {"subtype": "error_max_turns"}, {"subtype": "error_max_budget_usd"},
@@ -321,7 +348,8 @@ class AgentResultTests(unittest.TestCase):
         code, summary, outputs = self.run_main(environment={"PATH": "/usr/bin"})
         self.assertEqual(code, 1)
         self.assertEqual(summary["stopped"], "no model credential was configured")
-        self.assertEqual(len(outputs.splitlines()), 3)
+        # No usage line: a run that never reached the model must not enter the ledger as one that used nothing.
+        self.assertEqual([line.split("=")[0] for line in outputs.splitlines()], ["ok", "cost", "reason"])
 
 
 class EvidenceTests(unittest.TestCase):
