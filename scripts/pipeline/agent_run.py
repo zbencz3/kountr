@@ -77,14 +77,31 @@ CONTEXT = ("CLAUDE.md", ".claude/skills/", "docs/product/")
 MAX_CONTEXT = 30
 
 
+def failed_tool_calls(events: list[dict]) -> set[str]:
+    """Ids of tool calls whose result came back as an error (for example a Read of a file that does not exist)."""
+    failed = set()
+    for event in events:
+        message = event.get("message") if event.get("type") == "user" else None
+        for block in (message or {}).get("content") or [] if isinstance(message, dict) else []:
+            if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("is_error"):
+                failed.add(str(block.get("tool_use_id", "")))
+    return failed
+
+
 def context_read(events: list[dict], workdir: str) -> list[str]:
-    """The context files the agent opened with Read, as paths relative to its checkout, in the order first read."""
+    """The context files the agent opened with Read, as paths relative to its checkout, in the order first read.
+
+    Only reads that succeeded count: an attempt to read a file that is not there is not context.
+    """
     root = os.path.realpath(workdir)
+    failed = failed_tool_calls(events)
     seen = []
     for event in events:
         message = event.get("message") if event.get("type") == "assistant" else None
         for block in (message or {}).get("content") or [] if isinstance(message, dict) else []:
             if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("name") != "Read":
+                continue
+            if str(block.get("id", "")) in failed:
                 continue
             path = str((block.get("input") or {}).get("file_path") or "")
             full = os.path.realpath(os.path.join(root, path))

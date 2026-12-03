@@ -48,6 +48,21 @@ class TraceTests(unittest.TestCase):
             self.assertEqual(agent_run.context_read(events, folder),
                              ["docs/product/README.md", "CLAUDE.md", ".claude/skills/kountr-change/SKILL.md", "docs/product/words-and-copy.md"])
 
+    def test_a_read_that_failed_is_not_context(self):
+        """In the eval replays of April's code the agent tried to read the change skill, which did not exist then;
+        the record counted the attempt as context."""
+        with tempfile.TemporaryDirectory() as folder:
+            def call(identifier, path):
+                return {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": identifier, "name": "Read", "input": {"file_path": path}}]}}
+
+            def result(identifier, error):
+                return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": identifier, "is_error": error, "content": "x"}]}}
+
+            events = agent_run.events_of(stream(call("t1", "CLAUDE.md"), result("t1", False),
+                                                call("t2", ".claude/skills/kountr-change/SKILL.md"), result("t2", True),
+                                                call("t3", "docs/product/README.md"), RESULT))
+            self.assertEqual(agent_run.context_read(events, folder), ["CLAUDE.md", "docs/product/README.md"])
+
     def test_broken_stream_lines_are_skipped(self):
         self.assertEqual(len(agent_run.events_of('{"type": "system"}\nnot json\n[1, 2]\n{"type": "result"}\n')), 2)
 
