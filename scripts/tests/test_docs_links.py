@@ -1,4 +1,5 @@
 """Links between the repository's documents resolve, and the ADR index lists every ADR."""
+import json
 import re
 import unittest
 from pathlib import Path
@@ -50,6 +51,30 @@ class FeatureGuideTests(unittest.TestCase):
     def test_the_guide_is_reachable_from_the_readme_and_the_operating_guide(self):
         self.assertIn("(docs/features.md)", (ROOT / "README.md").read_text())
         self.assertIn("(features.md)", (ROOT / "docs" / "operating.md").read_text())
+
+
+class LabelCheatsheetTests(unittest.TestCase):
+    SHEET = (ROOT / "docs" / "labels.md").read_text()
+    LABELS = json.loads((ROOT / "scripts" / "pipeline" / "labels.json").read_text())
+
+    def test_every_label_the_pipeline_uses_is_explained(self):
+        for label in self.LABELS:
+            name = label["name"]
+            family = name.split(":", 1)[0] + ":…" if name.split(":", 1)[0] in ("type", "area", "size", "risk") else name
+            self.assertIn(f"`{family}`", self.SHEET, name)
+
+    def test_the_labels_the_owner_adds_say_so_where_labels_are_picked(self):
+        described = {label["name"]: label["description"] for label in self.LABELS}
+        for name in ("agent:go", "spec:go", "spec:approved"):
+            self.assertTrue(described[name].startswith("YOU ADD:"), name)
+            self.assertIn(f"**`{name}`**", self.SHEET)
+        self.assertFalse(any(d.startswith("YOU ADD:") for n, d in described.items() if n not in ("agent:go", "spec:go", "spec:approved")))
+        self.assertTrue(all(len(d) <= 100 for d in described.values()))  # GitHub's limit
+
+    def test_the_new_issue_page_links_the_cheatsheet(self):
+        config = (ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml").read_text()
+        self.assertIn("https://github.com/zbencz3/kountr/blob/main/docs/labels.md", config)
+        self.assertIn("blank_issues_enabled: false", config)
 
 
 class AdrIndexTests(unittest.TestCase):

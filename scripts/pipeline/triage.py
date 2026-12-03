@@ -247,6 +247,9 @@ def comment(checked: dict, decision: dict, usage: dict) -> str:
             lines.append("Please add what should change and how to tell that it works.")
     else:
         lines.append("**Ready for the owner to decide.** Work starts only if the owner adds the `agent:go` label.")
+        if checked["type"] == "feature" and checked["size"] in ("m", "l"):
+            lines.append("A feature this size can first be broken into tasks: the owner adds `spec:go` instead.")
+    lines.extend(["", "Which label does what: [label cheatsheet](https://github.com/zbencz3/kountr/blob/main/docs/labels.md)."])
     lines.extend(["", f"<sub>Triage is an automated first read ({usage.get('model', MODEL)}, ${cost_usd(usage):.4f}). "
                       f"It cannot change code and its labels are checked against a fixed list. {links.STATUS_LINK}</sub>"])
     return "\n".join(lines)

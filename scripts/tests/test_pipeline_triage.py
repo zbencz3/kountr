@@ -165,6 +165,19 @@ class CommentTests(unittest.TestCase):
         self.assertIn("Ready for the owner to decide", text)
         self.assertIn("$0.0002", text)
 
+    def test_every_comment_links_the_label_cheatsheet(self):
+        checked = triage.validate(GOOD)
+        text = triage.comment(checked, triage.decide(ISSUE, checked), self.USAGE)
+        self.assertIn("https://github.com/zbencz3/kountr/blob/main/docs/labels.md", text)
+
+    def test_a_bigger_feature_mentions_the_breakdown_and_a_small_change_does_not(self):
+        feature = triage.validate({**GOOD, "type": "feature", "size": "m"})
+        text = triage.comment(feature, triage.decide(ISSUE, feature), self.USAGE)
+        self.assertIn("the owner adds `spec:go` instead", text)
+        self.assertIn("Work starts only if the owner adds the `agent:go` label.", text)
+        small = triage.validate(GOOD)
+        self.assertNotIn("spec:go", triage.comment(small, triage.decide(ISSUE, small), self.USAGE))
+
     def test_questions_are_listed_for_the_reporter(self):
         checked = triage.validate({**GOOD, "ready": False, "questions": ["Which screen?", "What should it say?"]})
         text = triage.comment(checked, triage.decide(ISSUE, checked), self.USAGE)
