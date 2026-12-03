@@ -21,6 +21,7 @@ done
 # The pipeline runs this script from an untouched checkout against a second one that holds the agent's
 # changes (--repo), so the agent cannot edit the script that judges its work. python3 runs with -I so
 # that a file in the checked directory cannot pose as a standard module.
+HERE="$(cd "$(dirname "$0")" && pwd)" # this script's own folder, worked out before changing directory
 cd "${REPO:-$(git rev-parse --show-toplevel)}"
 LOG="$(mktemp -t kountr-verify.XXXXXX)"
 DESTINATION="${KOUNTR_DESTINATION:-platform=iOS Simulator,name=iPhone 17}"
@@ -37,11 +38,12 @@ if command -v xcodegen > /dev/null; then
   xcodegen generate > "$LOG" 2>&1 && record "Project generated" true "" || record "Project generated" false "$(tail -n 3 "$LOG" | tr '\n' ' ')"
 fi
 
-# 2. The What's New file must be valid JSON before the build embeds it.
-if python3 -I -c 'import json,sys; json.load(open("Kount/Resources/WhatsNew.json"))' 2> "$LOG"; then
-  record "What's New file" true ""
+# 2. The What's New entries (one file each) must be well formed before the build embeds them. The
+#    checker comes from this script's folder, not from the directory being checked.
+if python3 -I "$HERE/whats_new.py" --repo "$PWD" > "$LOG" 2>&1; then
+  record "What's New entries" true ""
 else
-  record "What's New file" false "$(tail -n 1 "$LOG")"
+  record "What's New entries" false "$(head -n 3 "$LOG" | tr '\n' ' ')"
 fi
 
 # 3. Build and unit tests.

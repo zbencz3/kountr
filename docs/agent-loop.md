@@ -134,7 +134,7 @@ How a run goes:
 3. **Its work leaves that job as a patch file and a SHA-256.** Every later job uses the patch only if
    its hash is the one the agent job put out.
 4. **A second job checks it.** It applies the patch to a clean checkout and refuses protected paths
-   **before anything is built**. Then it regenerates the project, validates the What's New file, builds
+   **before anything is built**. Then it regenerates the project, validates the What's New entries, builds
    and runs the unit tests, using the check script from a separate, untouched checkout.
 5. **If the build or the tests fail, there is one more attempt**, with the budget that is left. It is a
    fresh run that starts from the first attempt's changes and gets what the checks reported, fenced as
@@ -157,12 +157,21 @@ gets the frozen review fenced as data, and the same pull request is updated; CI 
 again. A change gets at most two revisions, then it is handed to a person. Reviews by anyone but the owner
 do nothing.
 
-**When main overtakes a pull request.** Several agent changes can wait for a merge at once, and every one of
-them adds its entry at the top of `WhatsNew.json`, so merging one usually makes the others conflict. GitHub
-runs no checks on a conflicting pull request. Nobody resolves it by hand: on every push to main, `redo.yml`
+**When main overtakes a pull request.** Several agent changes can wait for a merge at once. The usual
+cause of a conflict between them is gone: every change used to add its entry at the top of one file,
+`WhatsNew.json`, and now adds its own file in `Kount/Resources/WhatsNew/`. Two changes can still touch the
+same code, and GitHub runs no checks on a conflicting pull request. Nobody resolves it by hand: on every push to main, `redo.yml`
 finds the agent's conflicting pull requests and puts their issues back in the queue, and each run replaces
 the branch and updates the same pull request from the new main. After three redos a change is handed to a
 person.
+
+**The ledger and the numbers.** Every agent run that had its turn appends one line to `runs.jsonl` on the
+`pipeline-data` branch: issue, start and end, attempts, whether the first attempt passed, the outcome as a
+short code, and the model cost. The line holds numbers, dates and codes only; the job that writes it holds
+the App's token and never sees issue or pull request text. The live page's "What the agent has done"
+section is built from it (`scripts/pipeline/metrics.py`): merged changes, acceptance and first-pass rate
+with 95% intervals, spend including failed runs, median times, and every run without a pull request by
+reason.
 
 Every comment the pipeline writes links to the [live status page](https://zbencz3.github.io/kountr/).
 

@@ -38,8 +38,12 @@ def denied(allowed: tuple[str, ...]) -> str:
     return ",".join(tool for tool in DANGEROUS_TOOLS if tool not in allowed)
 
 
-def claude_command(model: str, max_turns: int, budget: float, tools: tuple[str, ...] = TOOLS) -> list[str]:
-    """The exact command line. The prompt goes in on standard input, never on the command line."""
+def claude_command(model: str, max_turns: int, budget: float, tools: tuple[str, ...] = TOOLS, trace: bool = False) -> list[str]:
+    """The exact command line. The prompt goes in on standard input, never on the command line.
+
+    With `trace`, the agent's session is printed as a stream of events (one JSON object per line) instead of
+    one final object, so the files it read can be recorded. The final result event has the same fields.
+    """
     return [
         "claude", "-p",
         "--restricted",
@@ -51,8 +55,46 @@ def claude_command(model: str, max_turns: int, budget: float, tools: tuple[str, 
         "--model", model,
         "--max-turns", str(max_turns),
         "--max-budget-usd", f"{budget:.2f}",
-        "--output-format", "json",
+        *(["--output-format", "stream-json", "--verbose"] if trace else ["--output-format", "json"]),
     ]
+
+
+def events_of(stdout: str) -> list[dict]:
+    """The session's events from stream output (one JSON object per line). Unreadable lines are skipped."""
+    events = []
+    for line in stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+# What counts as the product and project context the agent was pointed at (CLAUDE.md, the skill, docs/product).
+CONTEXT = ("CLAUDE.md", ".claude/skills/", "docs/product/")
+MAX_CONTEXT = 30
+
+
+def context_read(events: list[dict], workdir: str) -> list[str]:
+    """The context files the agent opened with Read, as paths relative to its checkout, in the order first read."""
+    root = os.path.realpath(workdir)
+    seen = []
+    for event in events:
+        message = event.get("message") if event.get("type") == "assistant" else None
+        for block in (message or {}).get("content") or [] if isinstance(message, dict) else []:
+            if not isinstance(block, dict) or block.get("type") != "tool_use" or block.get("name") != "Read":
+                continue
+            path = str((block.get("input") or {}).get("file_path") or "")
+            full = os.path.realpath(os.path.join(root, path))
+            if not full.startswith(root + os.sep):
+                continue
+            relative = os.path.relpath(full, root).replace(os.sep, "/")
+            if relative.startswith(CONTEXT[1:]) or relative == CONTEXT[0]:
+                if relative not in seen:
+                    seen.append(relative)
+    return seen[:MAX_CONTEXT]
 
 
 def parse_result(stdout: str) -> dict:
@@ -60,6 +102,9 @@ def parse_result(stdout: str) -> dict:
     try:
         data = json.loads(stdout)
     except ValueError:
+        streamed = [event for event in events_of(stdout) if event.get("type") == "result"]
+        if streamed:
+            return streamed[-1]
         return {"is_error": True, "subtype": "unreadable_output", "result": stdout[-MAX_MESSAGE:]}
     if isinstance(data, list):  # some versions print the whole event list; the result is the last event
         data = next((event for event in reversed(data) if isinstance(event, dict) and event.get("type") == "result"), {})
@@ -87,6 +132,7 @@ def run_agent(command: list[str], prompt: str, timeout: int, workdir: str | None
     except subprocess.TimeoutExpired:
         return {"is_error": True, "subtype": "timeout", "result": f"the agent did not finish within {timeout} seconds"}
     result = parse_result(completed.stdout)
+    result["_context_read"] = context_read(events_of(completed.stdout), workdir or os.getcwd())
     if completed.returncode != 0 and not result.get("subtype"):
         result.update({"is_error": True, "subtype": f"exit_{completed.returncode}",
                        "result": result.get("result") or completed.stderr[-MAX_MESSAGE:]})
@@ -109,6 +155,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--read-only", action="store_true", help="planning: read and search tools only")
     parser.add_argument("--workdir", help="the checkout the agent works in (default: the current directory)")
     parser.add_argument("--github-output", type=Path)
+    parser.add_argument("--trace", action="store_true",
+                        help="record which context files (CLAUDE.md, the skill, docs/product) the agent read")
     parser.add_argument("--local-login", action="store_true",
                         help="for a rehearsal on a developer's machine: use the logged-in Claude Code account")
     args = parser.parse_args(argv)
@@ -122,8 +170,11 @@ def main(argv: list[str]) -> int:
                    "duration_ms": 0, "total_cost_usd": 0.0, "result": ""}
     else:
         tools = READ_ONLY_TOOLS if args.read_only else TOOLS
-        raw = run_agent(claude_command(args.model, args.max_turns, args.budget, tools), args.prompt.read_text(), args.timeout, args.workdir)
+        raw = run_agent(claude_command(args.model, args.max_turns, args.budget, tools, args.trace), args.prompt.read_text(),
+                        args.timeout, args.workdir)
         summary = summarize(raw, args.model)
+        if args.trace:
+            summary["context_read"] = raw.get("_context_read", [])
 
     args.result_out.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"turns: {summary['num_turns']}, cost: ${summary['total_cost_usd']:.2f}, ok: {summary['ok']}"

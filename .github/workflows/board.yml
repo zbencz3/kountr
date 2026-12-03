@@ -1,0 +1,64 @@
+name: Board
+
+# Keeps the owner's GitHub Projects board ("Kountr pipeline") in step with the pipeline: each issue's card goes
+# to the column its labels and state say, and to "Agent working" while an agent run for it is under way. The
+# labels stay the source of truth; the board is a view of them.
+#
+# Every open issue, and every issue closed in the last week, is placed each time. Most label changes are made
+# with the pipeline's own workflow token, and GitHub starts no workflow for those, so this runs after each
+# pipeline workflow finishes, on the owner's own issue events, and hourly as a backstop.
+#
+# Who holds what:
+#   move   a token that can write to the owner's project, and nothing else (environment `board`, secret
+#          PROJECT_TOKEN: a fine-grained personal token with "Projects: read and write" only). It uses issue
+#          numbers, states and label names, never titles or bodies. Without the token it does nothing.
+on:
+  issues:
+    types: [opened, labeled, unlabeled, closed, reopened]
+  workflow_run:
+    workflows: ["Triage", "Gate A and agent run", "Tidy a closed issue", "Revise after review", "Redo an overtaken agent change"]
+    types: [requested, completed]
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One sweep at a time; a newer one replaces a waiting one, which is fine because each sweep places everything.
+concurrency:
+  group: board
+  cancel-in-progress: false
+
+jobs:
+  move:
+    name: Place the cards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: board
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+      REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+    steps:
+      - name: Nothing to do without the token
+        id: token
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "No PROJECT_TOKEN in the board environment yet; the board is not updated." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+      - name: Place every open and recently closed issue
+        if: steps.token.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          since="$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          python3 -I scripts/pipeline/board.py sweep --owner "$OWNER" --project "Kountr pipeline" --repo "$REPO" \
+            --since "$since" | tee -a "$GITHUB_STEP_SUMMARY"
