@@ -31,6 +31,17 @@ def week_of(moment: datetime) -> str:
     return f"{year}-W{week:02d}"
 
 
+def cache_line(cache: dict, runs: int) -> str:
+    """The cache figures, and how many of the week's runs they cover: a run without usage is not a zero."""
+    if not cache["runs"]:
+        return "not recorded" if runs else "no runs"
+    saved = cache["saved_usd"]
+    parts = [f"{cache['read_share']:.0%}" if cache["read_share"] is not None else "no prompt tokens"]
+    if saved is not None:
+        parts.append(f"saved ${saved:.2f}" if saved >= 0 else f"cost ${-saved:.2f} more than no cache")
+    return ", ".join(parts) + f" ({cache['runs']} of {runs} runs recorded usage)"
+
+
 def report(lines: list[dict], pulls: dict[int, dict], now: datetime) -> tuple[str, str]:
     """(ISO week, Markdown). The week is the seven days before `now`."""
     start = now - timedelta(days=7)
@@ -47,6 +58,8 @@ def report(lines: list[dict], pulls: dict[int, dict], now: datetime) -> tuple[st
     checked = [run for run in runs if run.get("first_pass") in (True, False)]
     first = metrics.share(sum(1 for run in checked if run["first_pass"]), len(checked))
     spend = round(sum(float(run.get("cost_usd") or 0) for run in runs), 2)
+    lost = round(sum(float(run.get("cost_usd") or 0) for run in runs if run.get("outcome") != "pull-request"), 2)
+    cache = metrics.caching(runs)
 
     faults = sum(count for code, count in misses.items() if code in PIPELINE_FAULTS)
     agent_misses = sum(misses.values()) - faults
@@ -79,6 +92,8 @@ def report(lines: list[dict], pulls: dict[int, dict], now: datetime) -> tuple[st
         f"| Pull requests merged | {len(merged)} |",
         f"| First attempt passed | {rate} |",
         f"| Model spend | ${spend:.2f} |",
+        f"| Spent on runs without a pull request | ${lost:.2f}{f' ({lost / spend:.0%})' if spend else ''} |",
+        f"| Prompt read from cache | {cache_line(cache, len(runs))} |",
         f"| Waiting for review now | {', '.join(f'#{n}' for n in waiting) or 'none'} |",
         "",
         "**Runs without a pull request:** " + ("none" if not misses else "; ".join(

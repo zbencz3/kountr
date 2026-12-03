@@ -192,7 +192,8 @@ after the owner's own `agent:go` (`spec.yml`, `breakdown.py`).
 
 **The weekly report.** Every Monday `weekly.yml` posts an issue (label `weekly-report`) for the last seven
 days: agent runs, pull requests opened and merged, the first-attempt pass rate with its interval, the model
-spend, what waits for review, every run without a pull request by reason, and one recommendation. It is
+spend and how much of it went to runs without a pull request, the share of the prompt read from cache (over
+the runs that recorded usage), what waits for review, every run without a pull request by reason, and one recommendation. It is
 written by fixed rules from the ledger, not by a model, so it costs nothing and claims nothing the numbers do
 not show. The recommendation is the first rule that applies: pipeline faults first, then review piling up,
 then a low first-pass rate; with too few runs it says so.
