@@ -182,24 +182,36 @@ class RerunTests(unittest.TestCase):
 
 
 class GeneratedProjectTests(unittest.TestCase):
-    """Issue 36's redone pull request failed CI: it added files, and the committed Xcode project was not regenerated."""
+    """The Xcode project is generated from project.yml everywhere and never committed.
 
-    ATTEMPT = (WORKFLOWS / "agent-attempt.yml").read_text()
-    GATE = (WORKFLOWS / "gate-a.yml").read_text()
+    Committed, it clashed between agent pull requests that each added a file (#42 after #45 was merged),
+    and before that it was missing from them (#45's first CI run). Generated everywhere, neither can happen.
+    """
 
-    def test_the_project_is_generated_and_hashed_before_any_agent_code_is_built(self):
-        check = job(self.ATTEMPT, "check")
-        generate = check.index("Generate the project before any of the agent's code runs")
-        self.assertLess(check.index("Apply the patch and refuse protected paths"), generate)
-        self.assertLess(generate, check.index("Build and test the agent's changes"))
-        self.assertIn("xcodegen generate --quiet --spec work/project.yml", check)
-        self.assertIn("project_sha256: ${{ steps.project.outputs.sha256 }}", check)
-        self.assertIn("value: ${{ jobs.check.outputs.project_sha256 }}", self.ATTEMPT)
+    ROOT = WORKFLOWS.parents[1]
 
-    def test_the_publish_job_takes_the_project_only_if_its_hash_matches(self):
-        publish = job(self.GATE, "publish")
-        step = publish[publish.index("Add the Xcode project generated for the change"):publish.index("Store the before and after pictures")]
-        self.assertIn('!= "$PROJECT_SHA256"', step)
-        self.assertIn("git -C work add Kount.xcodeproj/project.pbxproj", step)
-        self.assertNotIn("xcodegen", step)  # the job with the App token generates nothing itself
-        self.assertLess(publish.index("Add the Xcode project generated"), publish.index("Push the agent's branch"))
+    def test_the_project_is_not_in_the_repository(self):
+        import subprocess
+        tracked = subprocess.run(["git", "-C", str(self.ROOT), "ls-files", "Kount.xcodeproj"], capture_output=True, text=True).stdout
+        self.assertEqual(tracked.strip(), "")
+        self.assertIn("\nKount.xcodeproj/\n", (self.ROOT / ".gitignore").read_text())
+
+    def test_every_job_that_builds_generates_the_project_first(self):
+        for name in ("ci.yml", "release.yml", "agent-attempt.yml"):
+            text = (WORKFLOWS / name).read_text()
+            for match in re.finditer(r"\n  ([a-z0-9-]+):\n", text):
+                body = job(text, match.group(1))
+                builds = [m.start() for m in re.finditer(r"xcodebuild(?! -version)\b", body)]
+                if not builds:
+                    continue
+                first_build = builds[0]
+                generates = [index for index in (body.find("xcodegen generate"), body.find("verify.sh"), body.find("screenshots.sh")) if index >= 0]
+                self.assertTrue(generates and min(generates) < first_build, f"{name}:{match.group(1)} builds before generating the project")
+                self.assertIn("XcodeGen", body, f"{name}:{match.group(1)} does not install XcodeGen")
+
+    def test_no_workflow_commits_or_hands_over_a_project(self):
+        for path in WORKFLOWS.glob("*.yml"):
+            text = path.read_text()
+            self.assertNotIn("add Kount.xcodeproj", text, path.name)
+            self.assertNotIn("project_sha256", text, path.name)
+            self.assertNotIn("committed Xcode project matches", text, path.name)

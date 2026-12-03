@@ -24,7 +24,7 @@ See `README.md`.
 | `Shared/` | Code compiled into both the app and the widget: SwiftData models, App Intents, widget snapshot |
 | `KountTests/` | Unit tests (Swift Testing) |
 | `KountUITests/` | UI tests (XCTest) |
-| `project.yml` | XcodeGen project definition, the source of truth for `Kount.xcodeproj` |
+| `project.yml` | XcodeGen project definition. `Kount.xcodeproj` is generated from it and not committed |
 | `scripts/` | CI, release and agent-loop (`scripts/pipeline/`) scripts, with their own tests in `scripts/tests/` |
 | `.github/` | CI and release workflows, issue forms |
 | `docs/` | How the pipeline works: release train, decision records, owner checklists |
@@ -89,7 +89,8 @@ Reading test results:
 ### Xcode project
 
 - `project.yml` is the source of truth. Never edit `Kount.xcodeproj/project.pbxproj` by hand.
-- After adding, removing or renaming a file, run `xcodegen generate` and commit the regenerated project.
+- `Kount.xcodeproj` is not committed. Run `xcodegen generate` after cloning or pulling, and after adding, removing or
+  renaming a file; CI, the release and the pipeline generate it the same way.
   CI fails when the committed project doesn't match `project.yml`.
 
 ### Code
