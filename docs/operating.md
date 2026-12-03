@@ -29,8 +29,9 @@ in [agent-loop.md](agent-loop.md) and [release.md](release.md).
 The GitHub Projects board **Kountr pipeline** (on the owner's profile) shows every issue in a column:
 Inbox, Triage, Needs approval, Queued, Agent working, In review, Merged, Released. The labels stay the
 source of truth; `board.yml` places every open and recently closed issue after each pipeline workflow and
-hourly. It needs a fine-grained personal token with "Projects: read and write" only, stored as
-`PROJECT_TOKEN` in the `board` environment; without it the board is simply not updated.
+hourly. It needs a classic personal token with only the `project` scope, stored as `PROJECT_TOKEN` in the
+`board` environment; without it the board is simply not updated. (Fine-grained tokens cannot reach a project
+owned by a personal account; `project` gives no access to any repository.)
 
 ## Start a bigger feature
 
