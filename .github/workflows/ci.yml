@@ -12,10 +12,6 @@ on:
         description: Run the UI tests (slow, non-blocking)
         type: boolean
         default: false
-      xcode_27:
-        description: Also build and test on the Xcode 27 image (non-blocking)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -25,9 +21,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  XCODE_APP: /Applications/Xcode_26.6.app
+  # The toolchain the owner develops with. GitHub's xcode-27 image carries several 27.x versions; this one is pinned.
+  XCODE_APP: /Applications/Xcode_27.2.app
   SIMULATOR_NAME: iPhone 17
-  SIMULATOR_RUNTIME: iOS-26-5
+  SIMULATOR_RUNTIME: iOS-27-2
   XCODEGEN_VERSION: 2.44.1
   XCODEGEN_SHA256: a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73
   GITLEAKS_VERSION: 8.30.1
@@ -117,13 +114,14 @@ jobs:
           fi
 
   test:
-    name: Build and unit tests (Xcode 26)
+    # A required check: branch protection names it, so the name carries no version and survives toolchain moves.
+    name: Build and unit tests
     needs: changes
     # A required check. Skipped only when the rule said, in so many words, that nothing can affect the
     # app; GitHub counts a skipped required check as passed. If the job above failed or was cancelled,
     # its answer is empty and this job builds.
     if: always() && needs.changes.outputs.build != 'false'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -252,7 +250,7 @@ jobs:
     # picture must not block a merge.
     needs: changes
     if: always() && github.event_name == 'pull_request' && needs.changes.outputs.build != 'false'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     continue-on-error: true
     steps:
@@ -294,7 +292,7 @@ jobs:
   ui-tests:
     name: UI tests (manual, non-blocking)
     if: github.event_name == 'workflow_dispatch' && inputs.ui_tests
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     continue-on-error: true
     steps:
@@ -327,31 +325,3 @@ jobs:
             -destination "$SIMULATOR" \
             -only-testing:KountUITests \
             -parallel-testing-enabled NO
-
-  xcode-27:
-    name: Build and unit tests (Xcode 27, manual, non-blocking)
-    if: github.event_name == 'workflow_dispatch' && inputs.xcode_27
-    runs-on: xcode-27
-    timeout-minutes: 25
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install XcodeGen (pinned, checksum verified)
-        run: |
-          curl -sSfL -o xcodegen.zip \
-            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
-          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
-          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
-          rm xcodegen.zip
-          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - name: Generate the Xcode project from project.yml
-        run: xcodegen generate
-      - name: Build and test with the image's default Xcode and simulator
-        run: |
-          xcodebuild -version
-          xcodebuild test \
-            -project Kount.xcodeproj -scheme Kount \
-            -destination "platform=iOS Simulator,name=iPhone 17" \
-            -only-testing:KountTests
