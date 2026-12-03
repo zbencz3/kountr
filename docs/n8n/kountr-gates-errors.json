@@ -1,0 +1,45 @@
+{
+  "name": "Kountr gates: errors",
+  "id": "KountrGatesError",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "A gate workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Say what failed, where, and n8n's own message, untrimmed. At most one push an hour for the same failure,\n// so an expired token (the watch runs every 2 minutes) is one push, not 720 a day.\nconst e = $input.first().json;\nconst workflow = (e.workflow && e.workflow.name) || 'a workflow';\nconst node = (e.execution && e.execution.lastNodeExecuted) || 'unknown node';\nconst error = (e.execution && e.execution.error) || {};\nconst message = String(error.message || error.description || 'no message');\nconst signature = `${workflow} | ${node} | ${message}`;\nconst memory = $getWorkflowStaticData('global');\nmemory.sent = memory.sent || {};\nconst now = Date.now();\nconst HOUR = 60 * 60 * 1000;\nfor (const [key, entry] of Object.entries(memory.sent)) if (now - entry.at > 24 * HOUR) delete memory.sent[key];\nconst seen = memory.sent[signature];\nif (seen && now - seen.at < HOUR) { seen.held = (seen.held || 0) + 1; return []; }\nconst held = seen ? (seen.held || 0) : 0;\nmemory.sent[signature] = { at: now, held: 0 };\nconst link = e.execution && e.execution.id && e.workflow && e.workflow.id\n  ? `http://localhost:5678/workflow/${e.workflow.id}/executions/${e.execution.id}` : 'http://localhost:5678/home/executions';\nconst again = held > 0 ? ` It failed ${held} more time(s) in the last hour without a push.` : '';\nreturn [{ json: {\n  title: `Kountr n8n: ${workflow} failed`,\n  message: `Step \"${node}\": ${message}.${again} Gates still work on GitHub. Details: ${link}`,\n} }];"
+      },
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "What failed, once an hour",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.BZAP_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: $json.title, message: $json.message }) }}",
+        "options": {}
+      },
+      "id": "c3000000-0000-4000-8000-000000000003",
+      "name": "Push to the owner's phone",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0]
+    }
+  ],
+  "connections": {
+    "A gate workflow failed": { "main": [ [ { "node": "What failed, once an hour", "type": "main", "index": 0 } ] ] },
+    "What failed, once an hour": { "main": [ [ { "node": "Push to the owner's phone", "type": "main", "index": 0 } ] ] }
+  },
+  "settings": { "executionOrder": "v1", "saveDataSuccessExecution": "all", "saveDataErrorExecution": "all" },
+  "pinData": {}
+}
