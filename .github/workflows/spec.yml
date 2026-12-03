@@ -200,6 +200,7 @@ jobs:
           set -o pipefail
           count="$(jq length "$RUNNER_TEMP/issues.json")"
           made=()
+          unlinked=()
           for i in $(seq 0 $((count - 1))); do
             # Title and body go through files, never through the shell's own parsing.
             jq -r ".[$i].title" "$RUNNER_TEMP/issues.json" > "$RUNNER_TEMP/title.txt"
@@ -210,8 +211,12 @@ jobs:
             number="${created%%$'\t'*}"; id="${created##*$'\t'}"
             if ! [[ "$number" =~ ^[1-9][0-9]{0,8}$ && "$id" =~ ^[1-9][0-9]{0,18}$ ]]; then echo "::error::unexpected answer creating an issue"; exit 1; fi
             made+=("$number")
-            # Sub-issue of the feature, so GitHub shows the parts together. Not fatal if it is refused.
-            gh api -X POST "repos/$REPO/issues/$ISSUE/sub_issues" -F "sub_issue_id=$id" > /dev/null 2>&1 || true
+            # Sub-issue of the feature, so GitHub shows the parts together. Not fatal if it is refused, but never
+            # silent: the feature's comment names the task and carries GitHub's own answer.
+            if ! answer="$(gh api -X POST "repos/$REPO/issues/$ISSUE/sub_issues" -F "sub_issue_id=$id" 2>&1)"; then
+              unlinked+=("#$number: $(printf '%s' "$answer" | tr '\n' ' ')")
+              echo "::warning::#$number could not be linked under #$ISSUE: $answer"
+            fi
             # Issues opened with this workflow's token start no workflow by themselves, so triage is started here.
             gh workflow run triage.yml --repo "$REPO" --ref main -f issue="$number"
           done
@@ -221,6 +226,14 @@ jobs:
             echo
             for n in "${made[@]}"; do echo "- #$n"; done
             echo
+            if [ "${#unlinked[@]}" -gt 0 ]; then
+              echo "**Not linked under this feature** (GitHub refused; link them by hand). GitHub's answer:"
+              echo
+              echo '```'
+              for line in "${unlinked[@]}"; do echo "$line"; done
+              echo '```'
+              echo
+            fi
             echo "Triage reads each one now. The agent works on a task only after you add \`agent:go\` to it; approve them in order."
           } > "$RUNNER_TEMP/created.md"
           gh issue comment "$ISSUE" --repo "$REPO" --body-file "$RUNNER_TEMP/created.md"
