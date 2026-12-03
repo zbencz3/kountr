@@ -144,6 +144,8 @@ before external testers get the build. A failed step stops the run and opens an 
 
 [docs/operating.md](docs/operating.md) is the one-page guide: how to start a change, approve it, switch the
 agent on and off, release, and see what the pipeline is doing.
+[docs/features.md](docs/features.md) walks through building a feature: the breakdown into tasks, approving
+them, the order they run in, and how the feature closes itself.
 
 ## Reporting a problem or asking for a change
 
