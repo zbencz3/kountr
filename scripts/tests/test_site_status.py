@@ -222,6 +222,14 @@ class WorkflowTests(unittest.TestCase):
         # A run that stepped aside wrote no status, so it has no "in flight" answer and starts nothing.
         self.assertIn("if: always() && needs.status.outputs.in_flight == 'true'", self.job("again"))
 
+    def test_the_privacy_page_is_published(self):
+        # Apple's beta review for external testers needs a privacy policy URL that loads.
+        copy = next(line for line in self.TEXT.splitlines() if line.strip().startswith("cp site/"))
+        self.assertIn("site/privacy.html", copy)
+        page = (ROOT / "site" / "privacy.html").read_text()
+        self.assertIn("<title>Kountr privacy policy</title>", page)
+        self.assertNotIn("<script", page)
+
     def test_it_runs_when_the_pipeline_moves(self):
         for name in ("CI", "Triage", "Gate A and agent run", "Review agent", "Release"):
             self.assertIn(f'"{name}"', self.TEXT)
