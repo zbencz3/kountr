@@ -38,3 +38,6 @@ CLAUDE.local.md
 __pycache__/
 *.pyc
 site/status.json
+
+# Generated from project.yml by XcodeGen (run `xcodegen generate`); not committed, so changes never clash in it.
+Kount.xcodeproj/
