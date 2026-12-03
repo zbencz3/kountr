@@ -7,3 +7,4 @@
 {"attempts":1,"cost_usd":0.13,"ended":"2026-12-02T15:21:45Z","first_pass":true,"issue":36,"outcome":"pull-request","pull":45,"reason":"pull-request","revision":false,"run":46910467174,"started":"2026-12-02T15:06:07Z","v":1}
 {"attempts":1,"cost_usd":0.05,"ended":"2026-12-02T19:51:01Z","first_pass":null,"issue":37,"outcome":"no-pull-request","pull":null,"reason":"check-did-not-finish","revision":false,"run":46953399423,"started":"2026-12-02T19:34:08Z","v":1}
 {"attempts":1,"cost_usd":0.12,"ended":"2026-12-02T20:07:48Z","first_pass":null,"issue":36,"outcome":"no-pull-request","pull":null,"reason":"check-did-not-finish","revision":false,"run":46956619606,"started":"2026-12-02T19:50:52Z","v":1}
+{"attempts":2,"cost_usd":0.1408,"ended":"2026-12-03T05:15:30Z","first_pass":false,"issue":36,"outcome":"pull-request","pull":45,"reason":"pull-request","revision":false,"run":47038766072,"started":"2026-12-03T04:55:14Z","v":1}
