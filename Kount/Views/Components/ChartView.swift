@@ -39,7 +39,7 @@ struct OccurrenceBarChart: View {
             Image(systemName: "chart.bar")
                 .font(.system(size: 28))
                 .foregroundStyle(KountColors.textTertiary)
-            Text("No data yet")
+            Text("Count this event to see it here")
                 .font(KountFonts.caption)
                 .foregroundStyle(KountColors.textTertiary)
         }
