@@ -148,13 +148,9 @@ jobs:
           rm xcodegen.zip
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: The committed Xcode project matches project.yml
-        run: |
-          xcodegen generate
-          if ! git diff --exit-code -- Kount.xcodeproj; then
-            echo "::error::Kount.xcodeproj is out of date. Run 'xcodegen generate' and commit the result."
-            exit 1
-          fi
+      - name: Generate the Xcode project from project.yml
+        # Not committed: generated here, as everywhere, so changes never clash in it.
+        run: xcodegen generate
 
       - name: Start the simulator
         # A fresh runner's simulator service can take a while to come up, and asking xcodebuild for a
@@ -266,6 +262,17 @@ jobs:
           persist-credentials: false
       - name: Select Xcode
         run: sudo xcode-select -s "$XCODE_APP"
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          rm xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Generate the Xcode project from project.yml
+        # Not committed: generated here, as everywhere, so changes never clash in it.
+        run: xcodegen generate
       - name: Boot the simulator
         timeout-minutes: 8
         run: |
@@ -296,6 +303,17 @@ jobs:
           persist-credentials: false
       - name: Select Xcode
         run: sudo xcode-select -s "$XCODE_APP"
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          rm xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Generate the Xcode project from project.yml
+        # Not committed: generated here, as everywhere, so changes never clash in it.
+        run: xcodegen generate
       - name: Boot the simulator
         timeout-minutes: 8
         run: |
@@ -320,6 +338,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Install XcodeGen (pinned, checksum verified)
+        run: |
+          curl -sSfL -o xcodegen.zip \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  xcodegen.zip" | shasum -a 256 --check
+          unzip -q xcodegen.zip -d "$RUNNER_TEMP"
+          rm xcodegen.zip
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+      - name: Generate the Xcode project from project.yml
+        run: xcodegen generate
       - name: Build and test with the image's default Xcode and simulator
         run: |
           xcodebuild -version

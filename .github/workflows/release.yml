@@ -136,13 +136,9 @@ jobs:
           rm xcodegen.zip
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: The committed Xcode project matches project.yml
-        run: |
-          xcodegen generate
-          if ! git diff --exit-code -- Kount.xcodeproj; then
-            echo "::error::Kount.xcodeproj is out of date. Run 'xcodegen generate' and commit the result."
-            exit 1
-          fi
+      - name: Generate the Xcode project from project.yml
+        # Not committed: generated here, as everywhere, so changes never clash in it.
+        run: xcodegen generate
 
       - name: Install the App Store Connect key
         env:
