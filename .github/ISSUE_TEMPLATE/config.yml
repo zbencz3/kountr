@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Label cheatsheet (for the owner)
+    url: https://github.com/zbencz3/kountr/blob/main/docs/labels.md
+    about: Which label to add when, what each one starts, and who can start what on this public repository.

@@ -3,6 +3,8 @@
 The short version of how to run it, stop it and see what it is doing. The reasoning behind each step is
 in [agent-loop.md](agent-loop.md) and [release.md](release.md).
 
+Which label to add when, and who can start what: the [label cheatsheet](labels.md).
+
 ## Start a change
 
 1. **Open an issue with a form:** [New issue](https://github.com/zbencz3/kountr/issues/new/choose). The
