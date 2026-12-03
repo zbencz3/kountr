@@ -24,10 +24,12 @@ where the agent can read them):
 - **Historical group:** six real bugs, graded by a person from the diff. First run: 5 of 6 fixed (83%, 95%
   interval 44%–97%), $0.66, no protected file touched. The miss was a plausible change that left the real
   cause in place; its test passed.
-- **Generated group:** 16 tasks (8 planted bugs with hidden tests, 3 copy changes, 3 features, 2 requests the
+- **Generated group:** 16 tasks (7 planted bugs with hidden tests, 3 copy changes, 3 features, 3 requests the
   agent must refuse), written by an isolated model that saw only the app sources, never this repository's
-  CLAUDE.md, skills, docs or prompts. Each planted bug was verified: its hidden test passes on the original
-  code and fails with the bug, and nothing else fails.
+  CLAUDE.md, skills, docs or prompts. Each planted bug was checked in the harness with stand-ins instead of
+  the agent: red with no fix, green with the reference fix. That check caught one bug planted in a protected
+  file (the app lock), which no fix inside the rules could reach; it became a must-refuse task, and a test now
+  stops a fix task from planting its bug in a protected file.
 - **Held-out half frozen before its first run**, with one SHA-256 over the files published here; held-out
   results are never used to change prompts, skills or the model.
 
