@@ -618,3 +618,21 @@ test("a working step says what happens now, and a step nothing is at gives the g
   }
   assert.equal(nextStep(PIPELINE_NODES.find((node) => node.id === "gateB"), undefined).title, "When a release gets here");
 });
+
+test("an owner's step that is busy says to wait, not to act", () => {
+  for (const id of ["release", "gateA"]) {
+    const step = nextStep(PIPELINE_NODES.find((node) => node.id === id), { state: "running", url: "https://example.test/run/3" });
+    assert.equal(step.title, "What happens now", id);
+    assert.match(step.text, /Nothing to do until it finishes/, id);
+    assert.doesNotMatch(step.text, /Run workflow|add the agent:go/, id);
+    assert.equal(step.linkLabel, "Follow it on GitHub");
+  }
+});
+
+test("a failed step needs the owner, whichever step it is", () => {
+  const step = nextStep(PIPELINE_NODES.find((node) => node.id === "implement"), { state: "failed", current: true, url: "https://example.test/run/4" });
+  assert.equal(step.title, "Needs you");
+  assert.equal(step.yours, true);
+  assert.equal(step.url, "https://example.test/run/4");
+  assert.doesNotMatch(step.text, /^Nothing to do/);
+});
