@@ -1,0 +1,57 @@
+"""Links between the repository's documents resolve, and the ADR index lists every ADR."""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DOCUMENTS = [ROOT / "README.md", ROOT / "CLAUDE.md", *sorted((ROOT / "docs").rglob("*.md"))]
+# [text](target) with a relative target; external links, mail and in-page anchors are not files.
+LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+
+
+def relative_links(document: Path) -> list[str]:
+    text = re.sub(r"```.*?```", "", document.read_text(), flags=re.S)  # code blocks are not links
+    targets = []
+    for target in LINK.findall(text):
+        if re.match(r"[a-z]+:", target) or target.startswith("#"):
+            continue
+        targets.append(target.split("#", 1)[0])
+    return [target for target in targets if target]
+
+
+class LinkTests(unittest.TestCase):
+    def test_every_relative_link_points_at_a_file_or_folder_that_exists(self):
+        broken = []
+        for document in DOCUMENTS:
+            for target in relative_links(document):
+                if target.startswith("../../"):  # GitHub-relative (issues, pulls), not a file
+                    continue
+                if not (document.parent / target).resolve().exists():
+                    broken.append(f"{document.relative_to(ROOT)} -> {target}")
+        self.assertEqual(broken, [])
+
+    def test_the_check_sees_the_documents_it_should(self):
+        names = {str(path.relative_to(ROOT)) for path in DOCUMENTS}
+        self.assertTrue({"README.md", "docs/safety-model.md", "docs/n8n-gates.md", "docs/adr/README.md"} <= names)
+
+
+class AdrIndexTests(unittest.TestCase):
+    FOLDER = ROOT / "docs" / "adr"
+
+    def test_the_index_lists_every_adr_once_and_nothing_else(self):
+        files = sorted(path.name for path in self.FOLDER.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        listed = re.findall(r"\]\(([0-9]{4}-[^)]+\.md)\)", (self.FOLDER / "README.md").read_text())
+        self.assertEqual(sorted(listed), files)
+        self.assertEqual(len(listed), len(set(listed)))
+
+    def test_adrs_are_numbered_without_gaps_and_carry_date_and_status(self):
+        files = sorted(self.FOLDER.glob("[0-9][0-9][0-9][0-9]-*.md"))
+        self.assertEqual([int(path.name[:4]) for path in files], list(range(1, len(files) + 1)))
+        for path in files:
+            head = path.read_text().splitlines()[:3]
+            self.assertTrue(head[0].startswith(f"# ADR {path.name[:4]}: "), path.name)
+            self.assertRegex(head[2], r"^Date: 2026-\d\d-\d\d.*Status: (accepted|proposed|superseded)", path.name)
+
+
+if __name__ == "__main__":
+    unittest.main()
